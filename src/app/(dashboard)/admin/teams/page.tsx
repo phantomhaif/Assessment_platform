@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Users, Plus, UserPlus } from "lucide-react"
 import { useI18n } from "@/lib/i18n/context"
 import { getLocalizedEventName } from "@/lib/events"
+import { EventSelector } from "@/components/ui/event-selector"
 
 interface Team {
   id: string
@@ -113,21 +114,14 @@ export default function AdminTeamsPage() {
         <CardContent className="p-4">
           <div className="flex flex-col gap-4 md:flex-row md:items-end">
             <div className="flex-1">
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                {t.nav.events}
-              </label>
-              <select
+              <EventSelector
+                events={events}
                 value={selectedEventId}
-                onChange={(e) => setSelectedEventId(e.target.value)}
-                className="w-full h-10 rounded-md border border-gray-300 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
-              >
-                <option value="">{t.applications.selectEvent}</option>
-                {events.map((event) => (
-                  <option key={event.id} value={event.id}>
-                    {getLocalizedEventName(event, locale)}
-                  </option>
-                ))}
-              </select>
+                onChange={setSelectedEventId}
+                locale={locale}
+                label={t.nav.events}
+                placeholder={t.applications.selectEvent}
+              />
             </div>
             {selectedEventId && (
               <Button onClick={() => setShowCreateForm(true)} className="w-full md:w-auto">
@@ -198,8 +192,17 @@ export default function AdminTeamsPage() {
                   <p className="text-gray-500 text-sm">{t.teams.noMembers}</p>
                 ) : (
                   <ul className="space-y-2">
-                    {team.members.map((member) => (
-                      <li key={member.id} className="flex items-center gap-2 text-sm">
+                    {[...team.members]
+                      .sort((a, b) => (a.role === "EXPERT" ? -1 : b.role === "EXPERT" ? 1 : 0))
+                      .map((member) => {
+                        const isExpert = member.role === "EXPERT"
+                        return (
+                      <li
+                        key={member.id}
+                        className={`flex items-center gap-2 text-sm rounded-md p-1.5 ${
+                          isExpert ? "border border-amber-500/30 bg-amber-500/10" : ""
+                        }`}
+                      >
                         {member.user.photo ? (
                           <a href={member.user.photo} target="_blank" rel="noopener noreferrer" className="shrink-0">
                             <img src={member.user.photo} alt="" className="h-[42px] w-8 rounded-md object-cover" />
@@ -209,24 +212,27 @@ export default function AdminTeamsPage() {
                             {locale === "ru" ? "Нет" : "No"}
                           </div>
                         )}
-                        <div>
-                          <p className="font-medium">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5 font-medium">
                             <Link
                               href={`/admin/users/${member.user.id}/profile`}
-                              className="text-[#C41E3A] hover:underline"
+                              className={isExpert ? "text-amber-300 hover:underline" : "text-[#C41E3A] hover:underline"}
                             >
                               {member.user.lastName} {member.user.firstName}
                             </Link>
-                            {member.role === "CAPTAIN" && (
-                              <span className="text-yellow-600 ml-1">({t.teams.captain})</span>
+                            {isExpert && (
+                              <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[11px] font-semibold text-amber-300">
+                                {locale === "ru" ? "Эксперт" : "Expert"}
+                              </span>
                             )}
-                          </p>
+                          </div>
                           {member.user.organization && (
                             <p className="text-gray-500 text-xs">{member.user.organization}</p>
                           )}
                         </div>
                       </li>
-                    ))}
+                        )
+                      })}
                   </ul>
                 )}
                 <Button variant="outline" size="sm" className="w-full mt-4">

@@ -6,17 +6,21 @@ import { useEffect, useState } from "react"
 import { Sidebar } from "@/components/layout/sidebar"
 import { Header } from "@/components/layout/header"
 import { WaveDots } from "@/components/ui/wave-dots"
+import { BackToTopButton } from "@/components/ui/back-to-top"
+import { useI18n } from "@/lib/i18n/context"
+import { buildLocalizedPath } from "@/lib/i18n/routing"
 
 function DashboardContent({ children }: { children: React.ReactNode }) {
   const { data: session, status } = useSession()
   const router = useRouter()
+  const { locale } = useI18n()
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false)
 
   useEffect(() => {
     if (status === "unauthenticated") {
-      router.push("/login")
+      router.push(buildLocalizedPath("/login", locale))
     }
-  }, [status, router])
+  }, [status, router, locale])
 
   if (status === "loading") {
     return (
@@ -68,6 +72,7 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
           <WaveDots color="rgba(96,165,250,0.38)" className="pointer-events-none absolute bottom-0 left-0 h-2/5 w-2/5 opacity-15" />
           <div className="relative min-w-0">{children}</div>
         </main>
+        <BackToTopButton />
       </div>
     </div>
   )

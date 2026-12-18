@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation"
 import { signOut, useSession } from "next-auth/react"
 import { cn } from "@/lib/utils"
 import { useI18n } from "@/lib/i18n/context"
+import { buildLocalizedPath, stripLocaleFromPathname } from "@/lib/i18n/routing"
 import { getPlatformName } from "@/lib/brand"
 import { BrandLockup } from "@/components/layout/brand-lockup"
 import {
@@ -36,6 +37,7 @@ export function Sidebar({ userRole, userName, className, onNavigate }: SidebarPr
   const pathname = usePathname()
   const { data: session } = useSession()
   const { t, locale } = useI18n()
+  const currentPath = stripLocaleFromPathname(pathname)
   const platformName = getPlatformName(locale)
 
   const participantLinks = [
@@ -104,7 +106,7 @@ export function Sidebar({ userRole, userName, className, onNavigate }: SidebarPr
   return (
     <aside className={cn("sidebar", className)}>
       <div>
-        <Link href="/dashboard" className="sidebar-logo">
+        <Link href={buildLocalizedPath("/dashboard", locale)} className="sidebar-logo">
           <Image src="/logo.png" alt="Industry Skills" width={42} height={42} className="flex-shrink-0" />
           <BrandLockup
             locale={locale}
@@ -120,12 +122,12 @@ export function Sidebar({ userRole, userName, className, onNavigate }: SidebarPr
         <ul className="space-y-1">
           {links.map((link) => {
             const Icon = link.icon
-            const isActive = pathname === link.href || (link.href !== "/dashboard" && pathname.startsWith(link.href))
+            const isActive = currentPath === link.href || (link.href !== "/dashboard" && currentPath.startsWith(link.href))
 
             return (
               <li key={link.href}>
                 <Link
-                  href={link.href}
+                  href={buildLocalizedPath(link.href, locale)}
                   onClick={onNavigate}
                   className={cn(
                     "nav-item",
@@ -164,7 +166,7 @@ export function Sidebar({ userRole, userName, className, onNavigate }: SidebarPr
         </div>
 
         <button
-          onClick={() => signOut({ callbackUrl: "/login" })}
+          onClick={() => signOut({ callbackUrl: buildLocalizedPath("/login", locale) })}
           className="nav-item"
         >
           <LogOut className="h-5 w-5" />

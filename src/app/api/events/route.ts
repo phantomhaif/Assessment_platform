@@ -84,7 +84,7 @@ export async function GET() {
           },
         },
       },
-      orderBy: { eventStart: "asc" },
+      orderBy: [{ eventStart: "desc" }, { createdAt: "desc" }],
     })
 
     return NextResponse.json(

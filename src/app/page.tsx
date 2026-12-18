@@ -19,6 +19,7 @@ import {
 } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
 import { useI18n } from "@/lib/i18n/context"
+import { buildLocalizedPath } from "@/lib/i18n/routing"
 import { getPlatformName } from "@/lib/brand"
 import { BrandLockup } from "@/components/layout/brand-lockup"
 import { ContactsSection } from "@/components/layout/contacts-section"
@@ -106,7 +107,7 @@ export default function Home() {
         }`}
       >
         <div className="mx-auto flex min-h-[70px] max-w-7xl items-center justify-between gap-4">
-          <Link href="/" className="flex min-w-0 items-center gap-3">
+          <Link href={buildLocalizedPath("/", locale)} className="flex min-w-0 items-center gap-3">
             <Image src="/logo.png" alt="Industry Skills" width={48} height={48} className="shrink-0" priority />
             <BrandLockup
               locale={locale}
@@ -131,7 +132,7 @@ export default function Home() {
               <Languages className="h-4 w-4" />
               {locale === "ru" ? "EN" : "RU"}
             </button>
-            <Link href="/login" className="cta-secondary h-10 px-4 text-sm">
+            <Link href={buildLocalizedPath("/login", locale)} className="cta-secondary h-10 px-4 text-sm">
               {locale === "ru" ? "Войти" : "Login"}
             </Link>
           </div>
@@ -174,11 +175,11 @@ export default function Home() {
               </p>
 
               <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-                <Link href="/register" className="cta-primary min-h-12 px-7 text-base">
+                <Link href={buildLocalizedPath("/register", locale)} className="cta-primary min-h-12 px-7 text-base">
                   {t.home.startButton}
                   <ArrowRight className="h-4 w-4" />
                 </Link>
-                <Link href="/events" className="cta-secondary min-h-12 px-7 text-base">
+                <Link href={buildLocalizedPath("/events", locale)} className="cta-secondary min-h-12 px-7 text-base">
                   {t.home.eventsButton}
                 </Link>
               </div>
@@ -293,10 +294,10 @@ export default function Home() {
             <h2 className="text-3xl font-extrabold text-[#f5f7fb] sm:text-4xl">{t.home.ctaTitle}</h2>
             <p className="mx-auto mt-4 max-w-2xl text-[#8ea0b5]">{t.home.ctaSubtitle}</p>
             <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-              <Link href="/register" className="cta-primary min-h-12 px-7 text-base">
+              <Link href={buildLocalizedPath("/register", locale)} className="cta-primary min-h-12 px-7 text-base">
                 {t.home.createAccount}
               </Link>
-              <Link href="/login" className="cta-secondary min-h-12 px-7 text-base">
+              <Link href={buildLocalizedPath("/login", locale)} className="cta-secondary min-h-12 px-7 text-base">
                 {t.home.loginAccount}
               </Link>
             </div>

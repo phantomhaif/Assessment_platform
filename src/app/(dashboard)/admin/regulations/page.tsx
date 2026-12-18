@@ -7,6 +7,7 @@ import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
 import { FileText, Plus, Edit, Trash2, Users, Calendar } from "lucide-react"
 import { useI18n } from "@/lib/i18n/context"
 import { getLocalizedEventName } from "@/lib/events"
+import { EventSelector } from "@/components/ui/event-selector"
 
 interface Event {
   id: string
@@ -127,18 +128,13 @@ export default function AdminRegulationsPage() {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <select
+          <EventSelector
+            events={events}
             value={selectedEventId}
-            onChange={(e) => setSelectedEventId(e.target.value)}
-            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-600 focus:border-transparent"
-          >
-            <option value="">{t.regulationsAdmin.selectEventTitle}</option>
-            {events.map((event) => (
-              <option key={event.id} value={event.id}>
-                {getLocalizedEventName(event, locale)}
-              </option>
-            ))}
-          </select>
+            onChange={setSelectedEventId}
+            locale={locale}
+            placeholder={t.regulationsAdmin.selectEventTitle}
+          />
         </CardContent>
       </Card>
 

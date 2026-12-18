@@ -1,17 +1,29 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useMemo } from "react"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
-import { FileSpreadsheet, Upload, Eye } from "lucide-react"
+import { FileSpreadsheet, Upload, Eye, Search } from "lucide-react"
 import { useI18n } from "@/lib/i18n/context"
 import { getLocalizedCompetency, getLocalizedEventName } from "@/lib/events"
 
 export default function AdminSchemasPage() {
   const { t, locale } = useI18n()
   const [events, setEvents] = useState<any[]>([])
+  const [search, setSearch] = useState("")
   const [isLoading, setIsLoading] = useState(true)
+
+  const filteredEvents = useMemo(() => {
+    const query = search.trim().toLowerCase()
+    if (!query) return events
+    return events.filter((event) =>
+      [event.name, event.nameEn || "", event.competency || "", event.competencyEn || ""]
+        .join(" ")
+        .toLowerCase()
+        .includes(query)
+    )
+  }, [events, search])
 
   useEffect(() => {
     fetchEvents()
@@ -46,7 +58,24 @@ export default function AdminSchemasPage() {
         <p className="text-gray-500 mt-1">{t.schemasAdmin.subtitle}</p>
       </div>
 
-      {events.length === 0 ? (
+      {events.length > 0 && (
+        <div className="relative max-w-md">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={
+              locale === "ru"
+                ? "Поиск по мероприятию или компетенции..."
+                : "Search by event or competency..."
+            }
+            className="h-10 w-full rounded-md border border-gray-300 bg-white pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+          />
+        </div>
+      )}
+
+      {filteredEvents.length === 0 ? (
         <Card>
           <CardContent className="p-12 text-center">
             <FileSpreadsheet className="h-12 w-12 text-gray-300 mx-auto mb-4" />
@@ -55,7 +84,7 @@ export default function AdminSchemasPage() {
         </Card>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {events.map((event) => (
+          {filteredEvents.map((event) => (
             <Card key={event.id}>
               <CardHeader>
                 <CardTitle className="text-lg">{getLocalizedEventName(event, locale)}</CardTitle>

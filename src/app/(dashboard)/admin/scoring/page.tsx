@@ -4,9 +4,10 @@ import { useState, useEffect } from "react"
 import { useSession } from "next-auth/react"
 import { Button } from "@/components/ui/button"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
-import { Save, ChevronDown, ChevronRight } from "lucide-react"
+import { Save, ChevronDown, ChevronRight, AlertTriangle, X } from "lucide-react"
 import { useI18n } from "@/lib/i18n/context"
 import { getLocalizedEventName } from "@/lib/events"
+import { EventSelector } from "@/components/ui/event-selector"
 
 interface SkillGroupRef {
   name: string
@@ -50,6 +51,8 @@ interface EventOption {
   id: string
   name: string
   nameEn?: string | null
+  competency?: string | null
+  competencyEn?: string | null
   status: string
   assessmentSchema?: { id: string; name: string } | null
 }
@@ -81,6 +84,7 @@ export default function AdminScoringPage() {
   const [isLoading, setIsLoading] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [saveStatus, setSaveStatus] = useState("")
+  const [missingCriteriaModal, setMissingCriteriaModal] = useState<string[] | null>(null)
   const { t, locale } = useI18n()
   const getModuleName = (module: Module) => (locale === "en" ? module.nameEn || module.name : module.name)
   const canEditScores = session?.user?.role === "ADMIN" || session?.user?.role === "ORGANIZER"
@@ -343,11 +347,10 @@ export default function AdminScoringPage() {
     // Check for missing criteria
     const missing = checkMissingCriteria()
     if (missing.length > 0 && !force) {
-      const message = `${t.scoring.missingCriteria || "Не все критерии заполнены"}:\n\n${missing.slice(0, 10).join("\n")}${missing.length > 10 ? `\n\n...и еще ${missing.length - 10}` : ""}\n\n${t.scoring.saveAnyway || "Сохранить частично заполненные оценки?"}`
-      if (!window.confirm(message)) {
-        return
-      }
+      setMissingCriteriaModal(missing)
+      return
     }
+    setMissingCriteriaModal(null)
 
     setIsSaving(true)
     setSaveStatus("")
@@ -456,24 +459,17 @@ export default function AdminScoringPage() {
         <CardContent className="p-4">
           <div className="flex flex-col gap-4 md:flex-row">
             <div className="flex-1">
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                {t.nav.events}
-              </label>
-              <select
+              <EventSelector
+                events={events}
                 value={selectedEventId}
-                onChange={(e) => {
-                  setSelectedEventId(e.target.value)
+                onChange={(eventId) => {
+                  setSelectedEventId(eventId)
                   setSelectedTeamId("")
                 }}
-                className="w-full h-10 rounded-md border border-gray-300 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
-              >
-                <option value="">{t.applications.selectEvent}</option>
-                {events.map(event => (
-                  <option key={event.id} value={event.id}>
-                    {getLocalizedEventName(event, locale)}
-                  </option>
-                ))}
-              </select>
+                locale={locale}
+                label={t.nav.events}
+                placeholder={t.applications.selectEvent}
+              />
             </div>
             {canEditScores && (
               <div className="flex-1">
@@ -691,6 +687,76 @@ export default function AdminScoringPage() {
               )}
             </Card>
           ))}
+        </div>
+      )}
+
+      {missingCriteriaModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-xl border border-white/15 bg-[#10141f] text-[#dce4f0] shadow-2xl">
+            <div className="flex items-start justify-between gap-3 border-b border-white/10 p-5">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-amber-500/15 text-amber-400">
+                  <AlertTriangle className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-semibold text-white">
+                    {t.scoring.missingCriteria || (locale === "ru" ? "Не все критерии заполнены" : "Not all criteria are filled")}
+                  </h2>
+                  <p className="text-sm text-[#8ea0b5]">
+                    {locale === "ru"
+                      ? `Непроверенных критериев: ${missingCriteriaModal.length}`
+                      : `Unscored criteria: ${missingCriteriaModal.length}`}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMissingCriteriaModal(null)}
+                className="rounded-md p-1.5 text-[#8ea0b5] transition-colors hover:bg-white/10 hover:text-white"
+                aria-label={t.common.close || "Close"}
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-y-auto p-5">
+              <ul className="space-y-2 text-sm">
+                {missingCriteriaModal.map((item, idx) => (
+                  <li
+                    key={`${idx}-${item}`}
+                    className="rounded-md border border-white/10 bg-white/[0.03] px-3 py-2 text-[#dce4f0]"
+                  >
+                    <span className="mr-2 font-mono text-xs text-amber-400">{idx + 1}.</span>
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="flex flex-col-reverse gap-2 border-t border-white/10 p-5 sm:flex-row sm:justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setMissingCriteriaModal(null)}
+                className="w-full sm:w-auto"
+              >
+                {locale === "ru" ? "Вернуться к оцениванию" : "Return to scoring"}
+              </Button>
+              <Button
+                type="button"
+                onClick={() => void saveScores(true)}
+                isLoading={isSaving}
+                className="w-full sm:w-auto"
+              >
+                <Save className="mr-2 h-4 w-4" />
+                {locale === "ru" ? "Сохранить частично" : "Save partially"}
+              </Button>
+            </div>
+          </div>
         </div>
       )}
     </div>

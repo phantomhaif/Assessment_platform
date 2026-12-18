@@ -154,7 +154,11 @@ async function getTeamRankings(period: string, competency: string | null, eventI
 
   let teams: RankedTeamRecord[] = []
 
-  if (period === "event" && eventId) {
+  if (period === "event") {
+    if (!eventId) {
+      return []
+    }
+
     teams = await loadRankedTeams({
       where: {
         eventId,
@@ -164,33 +168,34 @@ async function getTeamRankings(period: string, competency: string | null, eventI
           status: { in: RESULTS_STATUSES },
         },
       },
-      orderBy: [{ rank: "asc" }, { totalScore: "desc" }],
+      orderBy: [{ totalScore: "desc" }, { rank: "asc" }],
     })
-  } else {
-    teams = await loadRankedTeams({
-      where: {
-        totalScore: { not: null },
-        event: {
-          competency,
-          status: { in: RESULTS_STATUSES },
-          eventStart: periodDateFilter(period),
-        },
-      },
-      orderBy: { totalScore: "desc" },
-    })
+
+    const eventRankings = teams
+      .map((team) => ({
+        id: team.id,
+        name: team.name,
+        rank: 0,
+        totalScore: team.totalScore || 0,
+        eventName: locale === "en" ? team.event.nameEn || team.event.name : team.event.name,
+        eventDate: team.event.eventStart,
+      }))
+      .sort((a, b) => b.totalScore - a.totalScore)
+
+    return assignRanks(eventRankings)
   }
 
-  if (period === "event") {
-    return teams.map((team) => ({
-      id: team.id,
-      name: team.name,
-      number: team.number,
-      rank: team.rank || 0,
-      totalScore: team.totalScore || 0,
-      eventName: locale === "en" ? team.event.nameEn || team.event.name : team.event.name,
-      eventDate: team.event.eventStart,
-    }))
-  }
+  teams = await loadRankedTeams({
+    where: {
+      totalScore: { not: null },
+      event: {
+        competency,
+        status: { in: RESULTS_STATUSES },
+        eventStart: periodDateFilter(period),
+      },
+    },
+    orderBy: { totalScore: "desc" },
+  })
 
   const teamScores = new Map<string, { name: string; teams: RankedTeamRecord[]; totalScore: number }>()
 

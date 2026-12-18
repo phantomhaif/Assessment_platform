@@ -62,7 +62,11 @@ export function middleware(request: NextRequest) {
       headers: requestHeaders,
     },
   })
-  response.cookies.set(LOCALE_COOKIE, locale, { path: "/", sameSite: "lax" })
+  response.cookies.set(LOCALE_COOKIE, locale, {
+    path: "/",
+    sameSite: "lax",
+    maxAge: 60 * 60 * 24 * 365,
+  })
   return response
 }
 

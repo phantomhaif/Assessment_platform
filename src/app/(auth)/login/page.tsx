@@ -7,6 +7,7 @@ import Link from "next/link"
 import Image from "next/image"
 import { ArrowLeft, Eye, Lock, LogIn, Mail } from "lucide-react"
 import { useI18n } from "@/lib/i18n/context"
+import { buildLocalizedPath } from "@/lib/i18n/routing"
 import { getPlatformDescription, getPlatformName } from "@/lib/brand"
 
 export default function LoginPage() {
@@ -33,7 +34,7 @@ export default function LoginPage() {
       if (result?.error) {
         setError(t.auth.invalidCredentials)
       } else {
-        router.push("/dashboard")
+        router.push(buildLocalizedPath("/dashboard", locale))
         router.refresh()
       }
     } catch {
@@ -45,7 +46,7 @@ export default function LoginPage() {
 
   return (
     <main className="login-wrap">
-      <Link href="/" className="auth-back-link">
+      <Link href={buildLocalizedPath("/", locale)} className="auth-back-link">
         <ArrowLeft className="h-3.5 w-3.5" />
         // {locale === "ru" ? "на главную" : "home"}
       </Link>
@@ -160,7 +161,7 @@ export default function LoginPage() {
             </label>
 
             <div className="auth-forgot">
-              <Link href="/forgot-password">
+              <Link href={buildLocalizedPath("/forgot-password", locale)}>
                 {locale === "ru" ? "Забыли пароль?" : "Forgot password?"}
               </Link>
             </div>
@@ -173,7 +174,7 @@ export default function LoginPage() {
 
           <p className="auth-register">
             {t.auth.noAccount}{" "}
-            <Link href="/register">{t.auth.registerButton}</Link>
+            <Link href={buildLocalizedPath("/register", locale)}>{t.auth.registerButton}</Link>
           </p>
         </div>
       </section>

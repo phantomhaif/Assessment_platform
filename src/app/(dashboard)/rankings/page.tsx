@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { Award, Medal, Minus, TrendingDown, TrendingUp, Trophy, Users } from "lucide-react"
+import { Award, Medal, TrendingDown, TrendingUp, Trophy, Users } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { useI18n } from "@/lib/i18n/context"
 import { getLocalizedCompetency, getLocalizedEventName } from "@/lib/events"
@@ -245,7 +245,10 @@ export default function RankingsPage() {
                   value={competency}
                   onChange={(value) => {
                     setCompetency(value)
-                    if (period === "event") setEventId("")
+                    if (period === "event") {
+                      const nextEvents = publishedEvents.filter((ev) => ev.competency === value)
+                      setEventId(nextEvents[0]?.id || "")
+                    }
                   }}
                   options={competencyOptions.map((option) => ({ value: option.key, label: option.label }))}
                 />
@@ -256,8 +259,15 @@ export default function RankingsPage() {
                   label={locale === "ru" ? "Период" : "Period"}
                   value={period}
                   onChange={(value) => {
-                    setPeriod(value as RankingPeriod)
-                    if (value !== "event" && view === "teams") setEventId("")
+                    const nextPeriod = value as RankingPeriod
+                    setPeriod(nextPeriod)
+                    if (view === "teams") {
+                      if (nextPeriod === "event") {
+                        setEventId(competencyEvents[0]?.id || "")
+                      } else {
+                        setEventId("")
+                      }
+                    }
                   }}
                   options={[
                     { value: "all", label: locale === "ru" ? "Все время" : "All time" },
@@ -390,7 +400,6 @@ function RankingRow({ ranking, view, locale }: { ranking: Ranking; view: Ranking
             <div className="min-w-0">
               <p className="break-words text-lg font-semibold text-[#f5f7fb]">
                 {ranking.name}
-                {ranking.number ? ` #${ranking.number}` : ""}
               </p>
               <p className="mt-1 text-sm text-gray-500">{getMetaLine(ranking, view, locale)}</p>
             </div>
@@ -428,16 +437,7 @@ function TrendBadge({ ranking, locale }: { ranking: Ranking; locale: "ru" | "en"
     )
   }
 
-  if (ranking.trend === "new") {
-    return <span className="rounded-md bg-blue-100 px-2 py-1 text-xs font-semibold text-blue-500">{locale === "ru" ? "новый" : "new"}</span>
-  }
-
-  return (
-    <span className="inline-flex items-center gap-1 rounded-md bg-white/[0.06] px-2 py-1 text-xs font-semibold text-gray-400">
-      <Minus className="h-4 w-4" />
-      {locale === "ru" ? "без изменений" : "same"}
-    </span>
-  )
+  return null
 }
 
 function getMetaLine(ranking: Ranking, view: RankingView, locale: "ru" | "en") {

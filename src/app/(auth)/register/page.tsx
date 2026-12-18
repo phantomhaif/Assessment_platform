@@ -9,6 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card"
 import { ArrowLeft, Mail } from "lucide-react"
 import { useI18n } from "@/lib/i18n/context"
+import { buildLocalizedPath } from "@/lib/i18n/routing"
 import { WaveDots } from "@/components/ui/wave-dots"
 import { getOrganizationTypeLabel } from "@/lib/organizations"
 
@@ -161,7 +162,7 @@ export default function RegisterPage() {
         throw new Error(data.error || (locale === "ru" ? "Ошибка регистрации" : "Registration error"))
       }
 
-      router.push("/login?registered=true")
+      router.push(`${buildLocalizedPath("/login", locale)}?registered=true`)
     } catch (err) {
       setError(err instanceof Error ? err.message : (locale === "ru" ? "Ошибка регистрации" : "Registration error"))
     } finally {
@@ -445,7 +446,7 @@ export default function RegisterPage() {
             </Button>
             <p className="text-sm text-gray-600 text-center">
               {locale === "ru" ? "Уже есть аккаунт? " : "Already have an account? "}
-              <Link href="/login" className="text-red-600 hover:underline">
+              <Link href={buildLocalizedPath("/login", locale)} className="text-red-600 hover:underline">
                 {locale === "ru" ? "Войти" : "Sign in"}
               </Link>
             </p>

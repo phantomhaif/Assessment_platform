@@ -9,6 +9,7 @@ import {
   LOCALE_COOKIE,
   buildLocalizedPath,
   getLocaleFromPathname,
+  isLocale,
 } from "./routing"
 
 interface I18nContextType {
@@ -34,7 +35,7 @@ export function I18nProvider({
 
   const setLocale = (newLocale: Locale) => {
     localStorage.setItem(LOCALE_KEY, newLocale)
-    document.cookie = `${LOCALE_COOKIE}=${newLocale}; path=/; samesite=lax`
+    document.cookie = `${LOCALE_COOKIE}=${newLocale}; path=/; max-age=31536000; samesite=lax`
 
     const localizedPath = buildLocalizedPath(pathname, newLocale)
     const queryString = typeof window === "undefined" ? "" : window.location.search.replace(/^\?/, "")
@@ -45,7 +46,7 @@ export function I18nProvider({
 
   useEffect(() => {
     localStorage.setItem(LOCALE_KEY, locale)
-    document.cookie = `${LOCALE_COOKIE}=${locale}; path=/; samesite=lax`
+    document.cookie = `${LOCALE_COOKIE}=${locale}; path=/; max-age=31536000; samesite=lax`
     document.documentElement.lang = locale
     document.title = getPlatformTitle(locale)
 
@@ -54,6 +55,18 @@ export function I18nProvider({
       metaDescription.setAttribute("content", getPlatformDescription(locale))
     }
   }, [locale])
+
+  useEffect(() => {
+    const pathLocale = getLocaleFromPathname(pathname)
+    if (!pathLocale && typeof window !== "undefined") {
+      const saved = localStorage.getItem(LOCALE_KEY)
+      if (isLocale(saved) && saved !== locale) {
+        const localizedPath = buildLocalizedPath(pathname, saved)
+        const queryString = window.location.search.replace(/^\?/, "")
+        router.replace(queryString ? `${localizedPath}?${queryString}` : localizedPath)
+      }
+    }
+  }, [pathname, locale, router])
 
   return (
     <I18nContext.Provider value={{ locale, setLocale, t }}>

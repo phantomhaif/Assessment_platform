@@ -7,6 +7,7 @@ import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
 import { FileText, Upload, Download, Trash2, X, ArrowUp, ArrowDown } from "lucide-react"
 import { useI18n } from "@/lib/i18n/context"
 import { getLocalizedEventName } from "@/lib/events"
+import { EventSelector } from "@/components/ui/event-selector"
 
 export default function AdminDocumentsPage() {
   const { t, locale } = useI18n()
@@ -24,6 +25,7 @@ export default function AdminDocumentsPage() {
     access: ["PARTICIPANTS"] as string[],
   })
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [autoFilledName, setAutoFilledName] = useState("")
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -85,6 +87,7 @@ export default function AdminDocumentsPage() {
         setShowUploadForm(false)
         setUploadForm({ name: "", type: "OTHER", language: "RU", access: ["PARTICIPANTS"] })
         setSelectedFile(null)
+        setAutoFilledName("")
         fetchDocuments()
       }
     } catch (error) {
@@ -169,21 +172,14 @@ export default function AdminDocumentsPage() {
 
       <Card>
         <CardContent className="p-4">
-          <label className="block text-sm font-medium text-gray-700 mb-1">
-            {t.nav.events}
-          </label>
-          <select
+          <EventSelector
+            events={events}
             value={selectedEventId}
-            onChange={(e) => setSelectedEventId(e.target.value)}
-            className="w-full h-10 rounded-md border border-gray-300 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
-          >
-            <option value="">{t.documentsAdmin.selectEvent}</option>
-            {events.map((event) => (
-              <option key={event.id} value={event.id}>
-                {getLocalizedEventName(event, locale)}
-              </option>
-            ))}
-          </select>
+            onChange={setSelectedEventId}
+            locale={locale}
+            label={t.nav.events}
+            placeholder={t.documentsAdmin.selectEvent}
+          />
         </CardContent>
       </Card>
 
@@ -276,7 +272,20 @@ export default function AdminDocumentsPage() {
                     <input
                       ref={fileInputRef}
                       type="file"
-                      onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] || null
+                        setSelectedFile(file)
+                        if (file) {
+                          const defaultName = file.name.replace(/\.[^/.]+$/, "") || file.name
+                          setUploadForm((prev) => {
+                            if (!prev.name.trim() || prev.name === autoFilledName) {
+                              return { ...prev, name: defaultName }
+                            }
+                            return prev
+                          })
+                          setAutoFilledName(defaultName)
+                        }
+                      }}
                       className="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-red-50 file:text-red-700 hover:file:bg-red-100"
                       required
                     />

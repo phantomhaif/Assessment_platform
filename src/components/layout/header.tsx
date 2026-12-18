@@ -7,6 +7,7 @@ import Image from "next/image"
 import { Bell, User, Menu } from "lucide-react"
 import { LanguageSwitcher } from "@/components/ui/language-switcher"
 import { useI18n } from "@/lib/i18n/context"
+import { buildLocalizedPath } from "@/lib/i18n/routing"
 
 interface HeaderProps {
   onMenuClick?: () => void
@@ -71,7 +72,7 @@ export function Header({ onMenuClick }: HeaderProps) {
       <div className="topbar-actions shrink-0">
         <LanguageSwitcher />
         <Link
-          href="/notifications"
+          href={buildLocalizedPath("/notifications", locale)}
           className="icon-btn relative"
         >
           <Bell className="h-5 w-5" />

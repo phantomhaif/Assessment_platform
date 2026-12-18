@@ -9,11 +9,14 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { useI18n } from "@/lib/i18n/context"
 import { getLocalizedCompetency, getLocalizedEventName } from "@/lib/events"
+import { EventSelector } from "@/components/ui/event-selector"
 
 interface EventOption {
   id: string
   name: string
   nameEn?: string | null
+  competency?: string | null
+  competencyEn?: string | null
   status: string
 }
 
@@ -500,21 +503,14 @@ export default function AdminSubmissionsPage() {
         <CardContent className="p-4">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_auto]">
             <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700">
-                {locale === "ru" ? "Чемпионат" : "Event"}
-              </label>
-              <select
+              <EventSelector
+                events={events}
                 value={selectedEventId}
-                onChange={(event) => setSelectedEventId(event.target.value)}
-                className="h-10 w-full rounded-md border border-gray-300 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
-              >
-                <option value="">{locale === "ru" ? "Выберите мероприятие" : "Select event"}</option>
-                {events.map((event) => (
-                  <option key={event.id} value={event.id}>
-                    {getLocalizedEventName(event, locale)}
-                  </option>
-                ))}
-              </select>
+                onChange={setSelectedEventId}
+                locale={locale}
+                label={locale === "ru" ? "Чемпионат" : "Event"}
+                placeholder={locale === "ru" ? "Выберите мероприятие" : "Select event"}
+              />
             </div>
             {data && (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">

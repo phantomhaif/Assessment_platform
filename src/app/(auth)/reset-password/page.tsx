@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input"
 import { CheckCircle, XCircle } from "lucide-react"
 import { WaveDots } from "@/components/ui/wave-dots"
 import { useI18n } from "@/lib/i18n/context"
+import { buildLocalizedPath } from "@/lib/i18n/routing"
 import { getPlatformName } from "@/lib/brand"
 
 function ResetPasswordForm() {
@@ -57,7 +58,7 @@ function ResetPasswordForm() {
 
       if (response.ok) {
         setSuccess(true)
-        setTimeout(() => router.push("/login"), 3000)
+        setTimeout(() => router.push(buildLocalizedPath("/login", locale)), 3000)
       } else {
         setError(data.error || (locale === "ru" ? "Ошибка сброса пароля" : "Password reset error"))
       }
@@ -110,7 +111,7 @@ function ResetPasswordForm() {
                   ? "Ссылка для сброса пароля недействительна или истекла"
                   : "The password reset link is invalid or has expired"}
               </p>
-              <Link href="/forgot-password">
+              <Link href={buildLocalizedPath("/forgot-password", locale)}>
                 <Button className="w-full">
                   {locale === "ru" ? "Запросить новую ссылку" : "Request New Link"}
                 </Button>

@@ -26,6 +26,25 @@ interface Organization {
 
 type OrganizationTypeFilter = "ALL" | (typeof ORGANIZATION_TYPES)[number]
 
+interface CountryOption {
+  value: string
+  label: string
+}
+
+const FALLBACK_COUNTRIES: string[] = [
+  "Россия",
+  "Беларусь",
+  "Казахстан",
+  "Азербайджан",
+  "Армения",
+  "Таджикистан",
+  "Туркменистан",
+  "Узбекистан",
+  "Кыргызстан",
+  "Китай",
+  "Индия",
+]
+
 const EMPTY_FORM = {
   name: "",
   type: "",
@@ -43,6 +62,9 @@ export default function AdminOrganizationsPage() {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [mergeIntoId, setMergeIntoId] = useState("")
   const [error, setError] = useState("")
+  const [countryOptions, setCountryOptions] = useState<CountryOption[]>(
+    FALLBACK_COUNTRIES.map((c) => ({ value: c, label: c }))
+  )
 
   const fetchOrganizations = async () => {
     setIsLoading(true)
@@ -60,7 +82,40 @@ export default function AdminOrganizationsPage() {
 
   useEffect(() => {
     void fetchOrganizations()
-  }, [])
+    void fetchCountryOptions()
+  }, [locale])
+
+  const fetchCountryOptions = async () => {
+    try {
+      const response = await fetch("/api/profile-fields")
+      if (!response.ok) return
+      const fields = (await response.json()) as Array<{
+        name: string
+        nameEn?: string | null
+        type: string
+        options?: string[]
+        optionsEn?: string[]
+      }>
+      const countryField = fields.find(
+        (field) =>
+          field.type === "SELECT" &&
+          (/стран/i.test(field.name) || /countr/i.test(field.nameEn || ""))
+      )
+      if (countryField?.options && countryField.options.length > 0) {
+        setCountryOptions(
+          countryField.options.map((option, index) => ({
+            value: option,
+            label:
+              locale === "en" && countryField.optionsEn?.[index]
+                ? countryField.optionsEn[index]
+                : option,
+          }))
+        )
+      }
+    } catch (error) {
+      console.error("Error fetching country options:", error)
+    }
+  }
 
   const filteredOrganizations = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -216,11 +271,24 @@ export default function AdminOrganizationsPage() {
               </select>
             </label>
 
-            <Input
-              label={locale === "ru" ? "Страна" : "Country"}
-              value={form.country}
-              onChange={(event) => setForm((prev) => ({ ...prev, country: event.target.value }))}
-            />
+            <label className="flex flex-col gap-2 text-sm font-medium text-[#b8c5d5]">
+              <span>{locale === "ru" ? "Страна" : "Country"}</span>
+              <select
+                value={form.country}
+                onChange={(event) => setForm((prev) => ({ ...prev, country: event.target.value }))}
+                className="h-10 rounded-md border border-white/[0.12] bg-white/[0.055] px-3 text-sm text-[#dce4f0]"
+              >
+                <option value="">{locale === "ru" ? "Не выбрана" : "Not selected"}</option>
+                {form.country && !countryOptions.some((c) => c.value === form.country) && (
+                  <option value={form.country}>{form.country}</option>
+                )}
+                {countryOptions.map((country) => (
+                  <option key={country.value} value={country.value}>
+                    {country.label}
+                  </option>
+                ))}
+              </select>
+            </label>
 
             <div className="flex items-end gap-2">
               <label className="flex h-10 items-center gap-2 rounded-md border border-white/[0.12] px-3 text-sm text-[#dce4f0]">

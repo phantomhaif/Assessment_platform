@@ -7,6 +7,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Award, Download } from "lucide-react"
 import { useI18n } from "@/lib/i18n/context"
 import { getLocalizedEventName } from "@/lib/events"
+import { EventSelector } from "@/components/ui/event-selector"
 
 interface Passport {
   id: string
@@ -154,21 +155,14 @@ export default function AdminPassportsPage() {
 
       <Card>
         <CardContent className="p-4">
-          <label className="block text-sm font-medium text-gray-700 mb-1">
-            {t.nav.events}
-          </label>
-          <select
+          <EventSelector
+            events={events}
             value={selectedEventId}
-            onChange={(e) => setSelectedEventId(e.target.value)}
-            className="w-full h-10 rounded-md border border-gray-300 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
-          >
-            <option value="">{t.passportsAdmin.selectEvent}</option>
-            {events.map((event) => (
-              <option key={event.id} value={event.id}>
-                {getLocalizedEventName(event, locale)}
-              </option>
-            ))}
-          </select>
+            onChange={setSelectedEventId}
+            locale={locale}
+            label={t.nav.events}
+            placeholder={t.passportsAdmin.selectEvent}
+          />
         </CardContent>
       </Card>
 

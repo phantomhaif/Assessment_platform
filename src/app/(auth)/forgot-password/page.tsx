@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input"
 import { ArrowLeft, Mail } from "lucide-react"
 import { WaveDots } from "@/components/ui/wave-dots"
 import { useI18n } from "@/lib/i18n/context"
+import { buildLocalizedPath } from "@/lib/i18n/routing"
 import { getPlatformName } from "@/lib/brand"
 
 export default function ForgotPasswordPage() {
@@ -73,7 +74,7 @@ export default function ForgotPasswordPage() {
                   ? `Если аккаунт с адресом ${email} существует, мы отправили ссылку для сброса пароля. Проверьте почту.`
                   : `If an account with ${email} exists, we sent a password reset link. Check your email.`}
               </p>
-              <Link href="/login">
+              <Link href={buildLocalizedPath("/login", locale)}>
                 <Button variant="outline" className="w-full">
                   <ArrowLeft className="mr-2 h-4 w-4" />
                   {locale === "ru" ? "Вернуться ко входу" : "Back to Login"}
@@ -112,7 +113,7 @@ export default function ForgotPasswordPage() {
               </form>
 
               <div className="mt-6 text-center">
-                <Link href="/login" className="flex items-center justify-center gap-1 text-sm text-gray-500 hover:text-[#C41E3A]">
+                <Link href={buildLocalizedPath("/login", locale)} className="flex items-center justify-center gap-1 text-sm text-gray-500 hover:text-[#C41E3A]">
                   <ArrowLeft className="h-4 w-4" />
                   {locale === "ru" ? "Вернуться ко входу" : "Back to Login"}
                 </Link>
