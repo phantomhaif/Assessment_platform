@@ -1,5 +1,6 @@
 "use client"
-import { useState } from "react"
+import { useRef, useState } from "react"
+import { Download, Upload } from "lucide-react"
 import { useI18n } from "@/lib/i18n/context"
 import { Button } from "@/components/ui/button"
 
@@ -8,6 +9,7 @@ export function ImportApplications({ eventId, refresh }: { eventId: string; refr
   const ru = locale === "ru"
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState("")
+  const fileInputRef = useRef<HTMLInputElement>(null)
   async function template() {
     const { Workbook } = await import("exceljs")
     const book = new Workbook()
@@ -76,21 +78,40 @@ export function ImportApplications({ eventId, refresh }: { eventId: string; refr
           ? "До 500 строк. Повторные email, несовпадения ФИО и существующие заявки пропускаются. Новые пользователи задают пароль через восстановление."
           : "Up to 500 rows. Duplicate emails, name conflicts and existing applications are skipped. New users set their password via password reset."}
       </p>
-      <Button variant="outline" size="sm" onClick={template}>
-        {ru ? "Скачать шаблон" : "Download template"}
-      </Button>
-      <input
-        className="m-2"
-        type="file"
-        accept=".xlsx"
-        disabled={busy}
-        onChange={(e) => {
-          const file = e.target.files?.[0]
-          if (file) void upload(file)
-          e.target.value = ""
-        }}
-      />
-      <p role="status">{busy ? "…" : message}</p>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <Button type="button" variant="outline" size="sm" onClick={template}>
+          <Download className="mr-2 h-4 w-4" />
+          {ru ? "Скачать шаблон" : "Download template"}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={busy}
+          isLoading={busy}
+          onClick={() => fileInputRef.current?.click()}
+        >
+          {!busy && <Upload className="mr-2 h-4 w-4" />}
+          {ru ? "Выберите файл" : "Choose file"}
+        </Button>
+        <input
+          ref={fileInputRef}
+          className="hidden"
+          type="file"
+          accept=".xlsx"
+          disabled={busy}
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            if (file) void upload(file)
+            e.target.value = ""
+          }}
+        />
+      </div>
+      {message && (
+        <p role="status" className="mt-2 text-sm text-[#b8c5d5]">
+          {message}
+        </p>
+      )}
     </details>
   )
 }

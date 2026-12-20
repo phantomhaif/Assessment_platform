@@ -187,46 +187,159 @@ export default function NewEventPage() {
             />
 
             {copyFrom && (
-              <p>
+              <div className="rounded-lg border border-[#C41E3A]/30 bg-[#C41E3A]/10 px-4 py-3 text-sm text-[#f5d0d8]">
                 {locale === "ru"
                   ? "Копия со схемой, протоколами и фонами паспортов. Укажите новые названия и даты."
                   : "Copy with assessment schema, protocols and passport backgrounds. Enter new names and dates."}
-              </p>
+              </div>
             )}
-            <label className="block">
-              {t.events.competency}
+            <div>
+              <label className="mb-1 block text-sm font-medium text-[#b8c5d5]">
+                {locale === "ru" ? "Выбрать готовую компетенцию" : "Select existing competency"}
+              </label>
               <select
-                className="block w-full rounded border p-2"
+                className="h-10 w-full rounded-md border border-white/[0.12] bg-white/[0.055] px-3 text-sm text-[#dce4f0] focus:outline-none focus:ring-2 focus:ring-[#C41E3A]"
                 value={presets.find((x) => x.competency === formData.competency)?.id || ""}
                 onChange={(e) => { setCopyFrom(e.target.value); setFormData({ ...formData, ...fields(presets.find((x) => x.id === e.target.value)) }) }}
               >
-                <option value="">{locale === "ru" ? "Не копировать мероприятие" : "Do not copy an event"}</option>
+                <option value="">{locale === "ru" ? "Создать новую компетенцию" : "Create new competency"}</option>
                 {presets.map((x) => (
                   <option key={x.id} value={x.id}>
                     {(locale === "en" && x.competencyEn) || x.competency}
                   </option>
                 ))}
               </select>
-            </label>
-            <label className="block text-sm font-medium">{locale === "ru" ? "Скопировать настройки из мероприятия" : "Copy settings from event"}
-              <select className="mt-1 block w-full rounded-md border border-gray-300 bg-white p-2" value={copyFrom} onChange={(e) => setCopyFrom(e.target.value)}>
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium text-[#b8c5d5]">
+                {locale === "ru" ? "Скопировать настройки из мероприятия" : "Copy settings from event"}
+              </label>
+              <select
+                className="h-10 w-full rounded-md border border-white/[0.12] bg-white/[0.055] px-3 text-sm text-[#dce4f0] focus:outline-none focus:ring-2 focus:ring-[#C41E3A]"
+                value={copyFrom}
+                onChange={(e) => setCopyFrom(e.target.value)}
+              >
                 <option value="">{locale === "ru" ? "Не копировать" : "Do not copy"}</option>
-                {presets.length > 0 && <optgroup label={locale === "ru" ? "Мероприятия" : "Events"}>{presets.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.competency}</option>)}</optgroup>}
+                {presets.length > 0 && (
+                  <optgroup label={locale === "ru" ? "Мероприятия" : "Events"}>
+                    {presets.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name} · {item.competency}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
-            </label>
-            {copyFrom && <fieldset className="space-y-3 rounded-lg border border-blue-200 bg-blue-50/50 p-4">
-              <legend className="px-1 font-semibold">{locale === "ru" ? "Что скопировать" : "Choose what to copy"}</legend>
-              {copyLoading ? <p>{locale === "ru" ? "Загружаем состав…" : "Loading contents…"} </p> : <>
-                <label className="flex items-center gap-2"><input type="checkbox" checked={copyAssessmentSchema} onChange={(e) => setCopyAssessmentSchema(e.target.checked)} />{locale === "ru" ? "Схему оценки, модули и критерии" : "Assessment schema, modules and criteria"}</label>
-                <label className="flex items-center gap-2"><input type="checkbox" checked={copyPassportBackgrounds} onChange={(e) => setCopyPassportBackgrounds(e.target.checked)} />{locale === "ru" ? "Фоны паспортов RU и EN" : "Passport backgrounds RU and EN"}</label>
-                <div><p className="mb-1 font-medium">{locale === "ru" ? "Протоколы" : "Protocols"}</p>
-                  {copyProtocols.length ? copyProtocols.map((item) => <label key={item.id} className="flex items-center gap-2 py-1"><input type="checkbox" checked={protocolIds.includes(item.id)} onChange={(e) => setProtocolIds((ids) => e.target.checked ? [...ids, item.id] : ids.filter((id) => id !== item.id))} />{item.title}{item.titleEn ? ` · ${item.titleEn}` : ""}</label>) : <p className="text-gray-500">{locale === "ru" ? "Нет протоколов" : "No protocols"}</p>}
+            </div>
+            {copyFrom && (
+              <div className="space-y-4 rounded-xl border border-white/[0.12] bg-white/[0.03] p-4">
+                <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
+                  <span className="text-sm font-semibold text-[#f5f7fb]">
+                    {locale === "ru" ? "Что скопировать" : "Choose what to copy"}
+                  </span>
+                  <span className="rounded bg-[#C41E3A]/20 px-2 py-0.5 text-[11px] font-medium text-[#ff8da3]">
+                    {locale === "ru" ? "Копирование" : "Clone"}
+                  </span>
                 </div>
-                <div><p className="mb-1 font-medium">{locale === "ru" ? "Документы" : "Documents"}</p>
-                  {copyDocuments.length ? copyDocuments.map((item) => <label key={item.id} className="flex items-center gap-2 py-1"><input type="checkbox" checked={documentIds.includes(item.id)} onChange={(e) => setDocumentIds((ids) => e.target.checked ? [...ids, item.id] : ids.filter((id) => id !== item.id))} />{item.name} · {item.type} · {item.language}</label>) : <p className="text-gray-500">{locale === "ru" ? "Нет документов" : "No documents"}</p>}
-                </div>
-              </>}
-            </fieldset>}
+                {copyLoading ? (
+                  <p className="text-sm text-[#8ea0b5]">
+                    {locale === "ru" ? "Загружаем состав…" : "Loading contents…"}
+                  </p>
+                ) : (
+                  <div className="space-y-4 text-sm text-[#dce4f0]">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <label className="flex cursor-pointer items-center gap-2.5 rounded-md border border-white/[0.08] bg-white/[0.025] px-3 py-2.5 transition-colors hover:border-white/20">
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 rounded accent-[#C41E3A]"
+                          checked={copyAssessmentSchema}
+                          onChange={(e) => setCopyAssessmentSchema(e.target.checked)}
+                        />
+                        <span>{locale === "ru" ? "Схему оценки, модули и критерии" : "Assessment schema, modules and criteria"}</span>
+                      </label>
+                      <label className="flex cursor-pointer items-center gap-2.5 rounded-md border border-white/[0.08] bg-white/[0.025] px-3 py-2.5 transition-colors hover:border-white/20">
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 rounded accent-[#C41E3A]"
+                          checked={copyPassportBackgrounds}
+                          onChange={(e) => setCopyPassportBackgrounds(e.target.checked)}
+                        />
+                        <span>{locale === "ru" ? "Фоны паспортов RU и EN" : "Passport backgrounds RU and EN"}</span>
+                      </label>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-[#8ea0b5]">
+                        {locale === "ru" ? "Протоколы" : "Protocols"}
+                      </p>
+                      {copyProtocols.length ? (
+                        <div className="space-y-1.5">
+                          {copyProtocols.map((item) => (
+                            <label
+                              key={item.id}
+                              className="flex cursor-pointer items-center gap-2.5 rounded-md border border-white/[0.08] bg-white/[0.02] px-3 py-2 transition-colors hover:border-white/20"
+                            >
+                              <input
+                                type="checkbox"
+                                className="h-4 w-4 rounded accent-[#C41E3A]"
+                                checked={protocolIds.includes(item.id)}
+                                onChange={(e) =>
+                                  setProtocolIds((ids) =>
+                                    e.target.checked ? [...ids, item.id] : ids.filter((id) => id !== item.id)
+                                  )
+                                }
+                              />
+                              <span>
+                                {item.title}
+                                {item.titleEn ? ` · ${item.titleEn}` : ""}
+                              </span>
+                            </label>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-[#7d8da1]">
+                          {locale === "ru" ? "Нет протоколов" : "No protocols"}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-[#8ea0b5]">
+                        {locale === "ru" ? "Документы" : "Documents"}
+                      </p>
+                      {copyDocuments.length ? (
+                        <div className="space-y-1.5">
+                          {copyDocuments.map((item) => (
+                            <label
+                              key={item.id}
+                              className="flex cursor-pointer items-center gap-2.5 rounded-md border border-white/[0.08] bg-white/[0.02] px-3 py-2 transition-colors hover:border-white/20"
+                            >
+                              <input
+                                type="checkbox"
+                                className="h-4 w-4 rounded accent-[#C41E3A]"
+                                checked={documentIds.includes(item.id)}
+                                onChange={(e) =>
+                                  setDocumentIds((ids) =>
+                                    e.target.checked ? [...ids, item.id] : ids.filter((id) => id !== item.id)
+                                  )
+                                }
+                              />
+                              <span>
+                                {item.name} · {item.type} · {item.language}
+                              </span>
+                            </label>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-[#7d8da1]">
+                          {locale === "ru" ? "Нет документов" : "No documents"}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
             <Input
               label={`${t.events.competency} *`}
               name="competency"
@@ -311,10 +424,12 @@ export default function NewEventPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <label className="block">
-                {locale === "ru" ? "Часовой пояс" : "Time zone"}
+              <div>
+                <label className="mb-1 block text-sm font-medium text-[#b8c5d5]">
+                  {locale === "ru" ? "Часовой пояс" : "Time zone"}
+                </label>
                 <select
-                  className="block w-full border rounded p-2"
+                  className="h-10 w-full rounded-md border border-white/[0.12] bg-white/[0.055] px-3 text-sm text-[#dce4f0] focus:outline-none focus:ring-2 focus:ring-[#C41E3A]"
                   name="timeZone"
                   value={formData.timeZone}
                   onChange={handleChange}
@@ -323,16 +438,19 @@ export default function NewEventPage() {
                     <option key={zone}>{zone}</option>
                   ))}
                 </select>
-              </label>
-              <label className="flex items-center gap-2">
+              </div>
+              <label className="flex cursor-pointer items-center gap-2.5 self-end rounded-md border border-white/[0.12] bg-white/[0.03] px-3 py-2.5 text-sm text-[#dce4f0]">
                 <input
                   type="checkbox"
+                  className="h-4 w-4 rounded accent-[#C41E3A]"
                   checked={formData.autoRegistration}
                   onChange={(e) => setFormData({ ...formData, autoRegistration: e.target.checked })}
                 />
-                {locale === "ru"
-                  ? "Открывать и закрывать регистрацию по расписанию"
-                  : "Open and close registration automatically"}
+                <span>
+                  {locale === "ru"
+                    ? "Открывать и закрывать регистрацию по расписанию"
+                    : "Open and close registration automatically"}
+                </span>
               </label>
               <Input
                 label={`${t.events.registrationStart} *`}

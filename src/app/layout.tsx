@@ -36,7 +36,7 @@ export default async function RootLayout({
   const locale = await getRequestLocale()
 
   return (
-    <html lang={locale} suppressHydrationWarning>
+    <html lang={locale} translate="no" className="notranslate" suppressHydrationWarning>
       <body className="antialiased">
         <I18nProvider initialLocale={locale}>
           {children}

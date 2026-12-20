@@ -470,11 +470,18 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
         </div>
       </div>
 
-      {error && <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-md">{error}</div>}
-
-      {success && (
-        <div className="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-md">{success}</div>
-      )}
+      <div key="event-alerts" className="space-y-2">
+        {error && (
+          <div key="event-error" className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-md">
+            <span>{error}</span>
+          </div>
+        )}
+        {success && (
+          <div key="event-success" className="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-md">
+            <span>{success}</span>
+          </div>
+        )}
+      </div>
 
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <div className="space-y-6">
@@ -565,7 +572,7 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
           </CardHeader>
           <CardContent>
             {application ? (
-              <div className="space-y-4">
+              <div key="application-status" className="space-y-4">
                 <div className="flex flex-wrap items-center gap-2">
                   {application.status === "APPROVED" ? (
                     <CheckCircle className="h-5 w-5 text-green-600" />
@@ -621,7 +628,7 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
                   )}
               </div>
             ) : event.status === "REGISTRATION_OPEN" ? (
-              <div className="space-y-4">
+              <div key="application-form" className="space-y-4">
                 <p className="text-sm text-gray-600">{t.events.applyDescription}</p>
 
                 {/* Уведомление об отмене заявки */}
@@ -700,7 +707,9 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
                 </Button>
               </div>
             ) : (
-              <p className="text-gray-500 text-center py-4">{t.events.registrationClosed}</p>
+              <p key="registration-closed" className="text-gray-500 text-center py-4">
+                <span>{t.events.registrationClosed}</span>
+              </p>
             )}
           </CardContent>
         </Card>
