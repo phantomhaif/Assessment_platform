@@ -21,6 +21,7 @@ import {
 } from "lucide-react"
 import { format } from "date-fns"
 import { ru, enUS } from "date-fns/locale"
+import { localInput } from "@/lib/event-time"
 import { useI18n } from "@/lib/i18n/context"
 
 interface Event {
@@ -33,6 +34,7 @@ interface Event {
   competencyEn?: string | null
   registrationStart: string
   registrationEnd: string
+  timeZone: string
   eventStart: string
   eventEnd: string
   status: string
@@ -494,7 +496,7 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
                   <Clock className="h-4 w-4" />
                   <span>
                     {t.events.registrationUntil}:{" "}
-                    {format(new Date(event.registrationEnd), "d MMMM yyyy", { locale: dateLocale })}
+                    {localInput(event.registrationEnd,event.timeZone).replace("T"," ")} ({event.timeZone})
                   </span>
                 </div>
                 <div className="flex items-center gap-2 text-gray-600">

@@ -36,7 +36,7 @@ export default function NewEventPage() {
     minTeamSize: 1,
   })
 
-  type Preset = Pick<typeof formData, "competency" | "competencyEn" | "description" | "descriptionEn"> & { id: string }
+  type Preset = typeof formData & { id: string }
   const [presets, setPresets] = useState<Preset[]>([])
   const [copyFrom, setCopyFrom] = useState("")
   useEffect(() => {
@@ -53,7 +53,9 @@ export default function NewEventPage() {
         const item = rows.find((x) => x.id === source)
         if (item) {
           setCopyFrom(item.id)
-          setFormData((prev) => ({ ...prev, ...fields(item), autoRegistration: false }))
+          setFormData((prev) => ({ ...prev, ...fields(item), autoRegistration: false,
+            timeZone:item.timeZone, minTeamSize:item.minTeamSize,maxTeamSize:item.maxTeamSize,
+            eventFormat:item.eventFormat,location:item.location || "" }))
         }
       })
       .catch(() => setError(t.eventForm.createError))

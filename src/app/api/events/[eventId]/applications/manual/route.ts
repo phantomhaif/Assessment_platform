@@ -25,23 +25,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ eve
       return NextResponse.json({ error: "User ID required" }, { status: 400 })
     }
 
-    const existingApplication = await prisma.application.findUnique({
-      where: {
-        userId_eventId: {
-          userId,
-          eventId,
-        },
-      },
-    })
-
-    if (existingApplication) {
-      return NextResponse.json({ error: "Пользователь уже подал заявку на это мероприятие" }, { status: 400 })
-    }
-
     const role = normalizeApplicationRole(requestedRole)
 
     const actor = session.user.id
     const application = await locked(eventId, async (tx) => {
+      const old=await tx.application.findUnique({where:{userId_eventId:{userId,eventId}}})
+      if(old) return null
       const created = await tx.application.create({
         data: {
           userId,
@@ -82,6 +71,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ eve
       return created
     })
 
+    if(!application) return NextResponse.json({error:"Заявка уже существует"},{status:409})
     return NextResponse.json(application, { status: 201 })
   } catch (error) {
     console.error("Error creating manual application:", error)

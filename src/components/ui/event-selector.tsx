@@ -64,11 +64,11 @@ export function EventSelector({
   }, [events, filteredEvents, value])
 
   return (
-    <div className={`space-y-2 ${className}`}>
+    <div className={`@container space-y-2 ${className}`}>
       {label && (
         <label className="block text-sm font-medium text-gray-700">{label}</label>
       )}
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,300px)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-2 @min-[560px]:grid-cols-[300px_minmax(0,1fr)]">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
           <input

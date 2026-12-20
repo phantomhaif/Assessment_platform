@@ -89,6 +89,12 @@ export default function EventTeamsPage({ params }: { params: Promise<{ eventId: 
       if (teamsRes.ok) {
         const teamsData = await teamsRes.json()
         setTeams(teamsData)
+        const target = location.hash.slice(1)
+        if(target && teamsData.some((t:Team)=>t.id===target)){
+          setAddingToTeamId(target)
+          history.replaceState(null,"",location.pathname)
+          requestAnimationFrame(()=>document.getElementById(target)?.scrollIntoView({block:"center"}))
+        }
       }
       if (eventRes.ok) {
         const eventData = await eventRes.json()

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
-import { locked, audit } from "@/lib/event-management"
+import { rosterChanged } from "@/lib/roster"
+import { locked, Conflict } from "@/lib/event-management"
 import { canManageEvent } from "@/lib/authz"
 
 function normalizeOrgKey(value: string | null | undefined) {
@@ -117,7 +118,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ eventId
             },
           })
 
-          await audit(prisma, eventId, actor, "autoTeam", { team, users: chunk.map((app) => app.userId) })
+          await rosterChanged(prisma,eventId,actor,"autoTeam",{team,users:chunk.map(app=>app.userId)},chunk.map(app=>app.userId))
           event.teams.push({
             id: team.id,
             name: teamName,
@@ -133,6 +134,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ eventId
       return NextResponse.json({ createdTeams, addedMembers })
     })
   } catch (error) {
+    if(error instanceof Conflict) return NextResponse.json({error:error.message},{status:409})
     console.error("Error auto-forming teams:", error)
     return NextResponse.json({ error: "Internal error" }, { status: 500 })
   }

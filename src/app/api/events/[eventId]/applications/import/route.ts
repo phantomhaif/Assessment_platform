@@ -42,7 +42,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ eventId
     })
     const known = new Map(existing.map((u) => [u.email.toLowerCase(), u]))
     const unique = rows.filter(
-      (row, i) => emails.indexOf(row.email) >= 0 && rows.findIndex((x) => x.email === row.email) === i,
+      (row, i) => rows.findIndex((x) => x.email === row.email) === i,
     )
     const fresh = unique.filter((r) => !known.has(r.email))
     if (fresh.length && session.user.role !== "ADMIN")

@@ -220,7 +220,7 @@ export default function EditEventPage({ params }: { params: Promise<{ eventId: s
       })
 
       if (!response.ok) {
-        throw new Error(t.eventForm.saveError)
+        throw new Error((await response.json()).error || t.eventForm.saveError)
       }
 
       router.push(`/admin/events/${eventId}`)

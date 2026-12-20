@@ -19,6 +19,7 @@ import {
 } from "lucide-react"
 import { format } from "date-fns"
 import { ru, enUS } from "date-fns/locale"
+import { localInput } from "@/lib/event-time"
 import { useI18n } from "@/lib/i18n/context"
 import { getLocalizedCompetency, getLocalizedDescription, getLocalizedEventName } from "@/lib/events"
 
@@ -467,8 +468,8 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
             <div>
               <span className="text-gray-500">{t.adminEvent.registration}</span>
               <p className="font-medium">
-                {format(new Date(event.registrationStart), "d MMM", { locale: dateLocale })} —{" "}
-                {format(new Date(event.registrationEnd), "d MMM yyyy", { locale: dateLocale })}
+                {localInput(event.registrationStart,event.timeZone).replace("T"," ")} —{" "}
+                {localInput(event.registrationEnd,event.timeZone).replace("T"," ")} ({event.timeZone})
               </p>
             </div>
             <div>

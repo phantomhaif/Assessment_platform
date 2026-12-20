@@ -107,7 +107,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ ev
       if (
         !next.timeZone ||
         next.minTeamSize > next.maxTeamSize ||
-        (body.registrationStart && next.registrationStart >= next.registrationEnd) ||
+        (next.registrationStart >= next.registrationEnd &&
+          (next.autoRegistration || +old.registrationStart !== +next.registrationStart || +old.registrationEnd !== +next.registrationEnd)) ||
         next.eventStart > next.eventEnd
       )
         throw new Conflict("Проверьте даты и размер команды")

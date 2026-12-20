@@ -136,11 +136,13 @@ export default function RankingsPage() {
     const fetchRankings = async () => {
       if (view === "teams" && !competency) {
         setRankings([])
+        setIsLoading(false)
         return
       }
 
       if ((view === "teams" && period === "event" && !eventId) || (view === "live" && !eventId)) {
         setRankings([])
+        setIsLoading(false)
         return
       }
 
