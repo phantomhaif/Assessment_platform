@@ -2,6 +2,8 @@
 FROM node:20-alpine AS deps
 WORKDIR /app
 
+RUN apk add --no-cache openssl
+
 COPY package.json package-lock.json* ./
 COPY prisma ./prisma/
 
@@ -24,7 +26,7 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 
-RUN apk add --no-cache openssl1.1-compat openssl chromium && \
+RUN apk add --no-cache openssl chromium && \
     addgroup --system --gid 1001 nodejs && \
     adduser --system --uid 1001 nextjs
 
