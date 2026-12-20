@@ -22,3 +22,19 @@ export function getLocalizedDescription(event: LocalizedEventLike, locale: Event
   const fallback = event.description || ""
   return locale === "en" ? event.descriptionEn || fallback : fallback
 }
+
+// The Russian competency is the stable label across both interface languages.
+export function cleanCompetency(value: string) {
+  return value
+    .normalize("NFC")
+    .replace(/[\u200B\uFEFF]/gu, "")
+    .trim()
+    .replace(/\s+/gu, " ")
+}
+
+export function competencyKey(value: string) {
+  return cleanCompetency(value)
+    .toLocaleLowerCase("ru")
+    .replace(/ё/g, "е")
+    .replace(/[‐‑–—]/g, "-")
+}

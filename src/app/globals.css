@@ -698,6 +698,8 @@ tr:hover {
   flex-direction: column;
 }
 
+.page-content.pb-16 { padding-bottom: 4rem; }
+
 .page-content {
   position: relative;
   flex: 1;

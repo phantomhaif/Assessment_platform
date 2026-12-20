@@ -1,3 +1,4 @@
+import { acceptsFiles } from "@/lib/event-time"
 import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
@@ -8,16 +9,12 @@ import path from "path"
 import { existsSync } from "fs"
 
 // Use Railway Volume path in production, local public folder in development
-const UPLOADS_BASE = process.env.NODE_ENV === "production"
-  ? "/app/uploads"
-  : path.join(process.cwd(), "public", "uploads")
+const UPLOADS_BASE =
+  process.env.NODE_ENV === "production" ? "/app/uploads" : path.join(process.cwd(), "public", "uploads")
 const TEAM_FILE_MAX_SIZE = 150 * 1024 * 1024
 
 // GET - fetch all files for a team
-export async function GET(
-  req: NextRequest,
-  { params }: { params: Promise<{ teamId: string }> }
-) {
+export async function GET(req: NextRequest, { params }: { params: Promise<{ teamId: string }> }) {
   try {
     const session = await auth()
     if (!session?.user?.id) {
@@ -63,10 +60,7 @@ export async function GET(
 }
 
 // POST - upload a file
-export async function POST(
-  req: NextRequest,
-  { params }: { params: Promise<{ teamId: string }> }
-) {
+export async function POST(req: NextRequest, { params }: { params: Promise<{ teamId: string }> }) {
   try {
     const session = await auth()
     if (!session?.user?.id) {
@@ -101,10 +95,7 @@ export async function POST(
     // Check event status allows uploads
     const eventStatus = teamMember.team.event.status
     if (!["IN_PROGRESS", "SCORING"].includes(eventStatus)) {
-      return NextResponse.json(
-        { error: "Загрузка файлов недоступна в текущем статусе мероприятия" },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: "Загрузка файлов недоступна в текущем статусе мероприятия" }, { status: 400 })
     }
 
     const formData = await req.formData()
@@ -116,12 +107,14 @@ export async function POST(
     }
 
     if (file.size > TEAM_FILE_MAX_SIZE) {
-      return NextResponse.json(
-        { error: "File size exceeds 150 MB limit" },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: "File size exceeds 150 MB limit" }, { status: 400 })
     }
 
+    const moduleRow = await prisma.assessmentModule.findFirst({
+      where: { schema: { eventId: teamMember.team.eventId }, code: moduleCode },
+    })
+    if (!moduleRow || !acceptsFiles(moduleRow))
+      return NextResponse.json({ error: "Приём работ по модулю закрыт" }, { status: 400 })
     // Delete existing file for this module
     const existingFile = await prisma.teamFile.findFirst({
       where: { teamId, moduleCode },
@@ -190,10 +183,7 @@ export async function POST(
 }
 
 // DELETE - delete a file
-export async function DELETE(
-  req: NextRequest,
-  { params }: { params: Promise<{ teamId: string }> }
-) {
+export async function DELETE(req: NextRequest, { params }: { params: Promise<{ teamId: string }> }) {
   try {
     const session = await auth()
     if (!session?.user?.id) {
@@ -233,6 +223,13 @@ export async function DELETE(
       return NextResponse.json({ error: "File not found" }, { status: 404 })
     }
 
+    if (session.user.role !== "ADMIN" && session.user.role !== "ORGANIZER") {
+      const row = await prisma.assessmentModule.findFirst({
+        where: { schema: { event: { teams: { some: { id: teamId } } } }, code: file.moduleCode },
+      })
+      if (row && !acceptsFiles(row))
+        return NextResponse.json({ error: "Приём работ по модулю закрыт" }, { status: 400 })
+    }
     // Delete physical file
     try {
       const relativeFilePath = file.fileUrl.replace(/^\/api\/files\//, "")

@@ -1,3 +1,5 @@
+import { competencyKey } from "@/lib/events"
+import { assignRanks } from "@/lib/ranks"
 import { NextRequest, NextResponse } from "next/server"
 import { EventStatus, type Prisma } from "@prisma/client"
 import { auth } from "@/lib/auth"
@@ -60,19 +62,6 @@ type RankingItem = {
   trend?: "up" | "down" | "same" | "new"
 }
 
-function assignRanks<T extends { rank: number; totalScore: number }>(items: T[]) {
-  let currentRank = 1
-
-  items.forEach((item, index) => {
-    if (index > 0 && items[index - 1].totalScore !== item.totalScore) {
-      currentRank = index + 1
-    }
-    item.rank = currentRank
-  })
-
-  return items
-}
-
 function normalizeKey(value: string) {
   return value.trim().replace(/\s+/g, " ").toLowerCase()
 }
@@ -120,9 +109,7 @@ function computeLiveRanks(teams: LiveTeamRecord[], cutoff: Date) {
       name: team.name,
       number: team.number,
       rank: 0,
-      totalScore: team.scores
-        .filter((score) => score.updatedAt <= cutoff)
-        .reduce((sum, score) => sum + score.value, 0),
+      totalScore: team.scores.filter((score) => score.updatedAt <= cutoff).reduce((sum, score) => sum + score.value, 0),
       eventName: team.event.name,
       eventDate: team.event.eventStart,
     }))
@@ -152,6 +139,14 @@ async function getTeamRankings(period: string, competency: string | null, eventI
     return []
   }
 
+  const variants = await prisma.event.findMany({
+    where: { status: { in: RESULTS_STATUSES } },
+    select: { competency: true },
+    distinct: ["competency"],
+  })
+  const names = variants
+    .map((row) => row.competency)
+    .filter((name) => competencyKey(name) === competencyKey(competency))
   let teams: RankedTeamRecord[] = []
 
   if (period === "event") {
@@ -164,7 +159,7 @@ async function getTeamRankings(period: string, competency: string | null, eventI
         eventId,
         totalScore: { not: null },
         event: {
-          competency,
+          competency: { in: names },
           status: { in: RESULTS_STATUSES },
         },
       },
@@ -189,7 +184,7 @@ async function getTeamRankings(period: string, competency: string | null, eventI
     where: {
       totalScore: { not: null },
       event: {
-        competency,
+        competency: { in: names },
         status: { in: RESULTS_STATUSES },
         eventStart: periodDateFilter(period),
       },
@@ -221,7 +216,7 @@ async function getTeamRankings(period: string, competency: string | null, eventI
       name: data.name,
       totalScore: data.totalScore,
       eventsCount: data.teams.length,
-      competenciesCount: new Set(data.teams.map((team) => team.event.competency)).size,
+      competenciesCount: new Set(data.teams.map((team) => competencyKey(team.event.competency))).size,
     }))
     .sort((a, b) => b.totalScore - a.totalScore)
 
@@ -284,7 +279,7 @@ async function getUniversityRankings(period: string) {
       organization.totalScore += team.totalScore || 0
       organization.teamIds.add(team.id)
       organization.eventIds.add(team.event.id)
-      organization.competencies.add(team.event.competency)
+      organization.competencies.add(competencyKey(team.event.competency))
     }
   }
 
@@ -345,14 +340,14 @@ async function getParticipantRankings(period: string) {
     if (existing) {
       existing.totalScore += passport.totalScore
       existing.events.add(passport.event.id)
-      existing.competencies.add(passport.event.competency)
+      existing.competencies.add(competencyKey(passport.event.competency))
       existing.organization ||= organization
     } else {
       participants.set(passport.userId, {
         name: formatUserName(passport.user),
         totalScore: passport.totalScore,
         events: new Set([passport.event.id]),
-        competencies: new Set([passport.event.competency]),
+        competencies: new Set([competencyKey(passport.event.competency)]),
         organization,
       })
     }
@@ -430,6 +425,24 @@ export async function GET(req: NextRequest) {
     }
 
     const { searchParams } = new URL(req.url)
+    if (searchParams.get("view") === "events") {
+      return NextResponse.json(
+        await prisma.event.findMany({
+          where: { status: { in: [...RESULTS_STATUSES, "IN_PROGRESS", "SCORING"] } },
+          select: {
+            id: true,
+            name: true,
+            nameEn: true,
+            competency: true,
+            competencyEn: true,
+            status: true,
+            eventStart: true,
+            eventEnd: true,
+          },
+          orderBy: [{ eventStart: "desc" }, { createdAt: "desc" }],
+        }),
+      )
+    }
     const view = searchParams.get("view") || "teams"
     const period = searchParams.get("period") || "all"
     const eventId = searchParams.get("eventId")

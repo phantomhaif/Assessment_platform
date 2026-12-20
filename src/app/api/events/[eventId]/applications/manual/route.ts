@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
+import { audit, locked } from "@/lib/event-management"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { canManageEvent } from "@/lib/authz"
@@ -7,10 +8,7 @@ function normalizeApplicationRole(value: unknown) {
   return value === "EXPERT" ? "EXPERT" : "PARTICIPANT"
 }
 
-export async function POST(
-  req: NextRequest,
-  { params }: { params: Promise<{ eventId: string }> }
-) {
+export async function POST(req: NextRequest, { params }: { params: Promise<{ eventId: string }> }) {
   try {
     const session = await auth()
     if (!session?.user?.id) {
@@ -37,15 +35,13 @@ export async function POST(
     })
 
     if (existingApplication) {
-      return NextResponse.json(
-        { error: "Пользователь уже подал заявку на это мероприятие" },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: "Пользователь уже подал заявку на это мероприятие" }, { status: 400 })
     }
 
     const role = normalizeApplicationRole(requestedRole)
 
-    const application = await prisma.$transaction(async (tx) => {
+    const actor = session.user.id
+    const application = await locked(eventId, async (tx) => {
       const created = await tx.application.create({
         data: {
           userId,
@@ -82,6 +78,7 @@ export async function POST(
         })
       }
 
+      await audit(tx, eventId, actor, "manual", { userId, role })
       return created
     })
 

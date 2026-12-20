@@ -6,8 +6,18 @@ import { Button } from "@/components/ui/button"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
-  ArrowLeft, Calendar, Users, Clock, CheckCircle, XCircle, Loader2,
-  FileText, Download, Upload, File, Trash2
+  ArrowLeft,
+  Calendar,
+  Users,
+  Clock,
+  CheckCircle,
+  XCircle,
+  Loader2,
+  FileText,
+  Download,
+  Upload,
+  File,
+  Trash2,
 } from "lucide-react"
 import { format } from "date-fns"
 import { ru, enUS } from "date-fns/locale"
@@ -154,7 +164,7 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
 
       if (appRes.ok) {
         const appData = await appRes.json()
-        setApplication(appData)
+        setApplication(appData?.status === "WITHDRAWN" ? null : appData)
 
         // If application is approved, fetch team info and modules
         if (appData?.status === "APPROVED") {
@@ -194,20 +204,20 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
       }
 
       if (loadedEvent && ["RESULTS_PUBLISHED", "ARCHIVED"].includes(loadedEvent.status)) {
-          const feedbackRes = await fetch(`/api/events/${eventId}/feedback`)
-          if (feedbackRes.ok) {
-            const feedbackData = await feedbackRes.json()
-            setFeedback(feedbackData)
-            if (feedbackData) {
-              setFeedbackForm({
-                rating: feedbackData.rating,
-                pros: feedbackData.pros || "",
-                cons: feedbackData.cons || "",
-                suggestions: feedbackData.suggestions || "",
-                wouldRecommend: feedbackData.wouldRecommend ?? true,
-              })
-            }
+        const feedbackRes = await fetch(`/api/events/${eventId}/feedback`)
+        if (feedbackRes.ok) {
+          const feedbackData = await feedbackRes.json()
+          setFeedback(feedbackData)
+          if (feedbackData) {
+            setFeedbackForm({
+              rating: feedbackData.rating,
+              pros: feedbackData.pros || "",
+              cons: feedbackData.cons || "",
+              suggestions: feedbackData.suggestions || "",
+              wouldRecommend: feedbackData.wouldRecommend ?? true,
+            })
           }
+        }
       }
     } catch (error) {
       console.error("Error fetching data:", error)
@@ -258,7 +268,8 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
       if (response.ok) {
         setApplication(null)
         setSuccess(t.events.applicationWithdrawn)
-      }
+        window.location.reload()
+      } else setError((await response.json()).error)
     } catch (error) {
       setError(t.events.withdrawError)
     }
@@ -282,7 +293,7 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
 
       if (response.ok) {
         const newFile = await response.json()
-        setTeamFiles(prev => [...prev.filter(f => f.moduleCode !== moduleCode), newFile])
+        setTeamFiles((prev) => [...prev.filter((f) => f.moduleCode !== moduleCode), newFile])
         setSuccess(t.events.fileUploadSuccess.replace("{code}", moduleCode))
       } else {
         const data = await response.json()
@@ -304,7 +315,7 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
       })
 
       if (response.ok) {
-        setTeamFiles(prev => prev.filter(f => f.id !== fileId))
+        setTeamFiles((prev) => prev.filter((f) => f.id !== fileId))
         setSuccess(t.events.fileDeleted.replace("{code}", moduleCode))
       }
     } catch (error) {
@@ -333,7 +344,7 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
         throw new Error(data.error || (locale === "ru" ? "Ошибка загрузки фото" : "Photo upload error"))
       }
 
-      setTeamPhotos(prev => [data, ...prev])
+      setTeamPhotos((prev) => [data, ...prev])
       setSuccess(locale === "ru" ? "Фото добавлено в отчёт" : "Photo added to the report")
     } catch (error) {
       setError(error instanceof Error ? error.message : locale === "ru" ? "Ошибка загрузки фото" : "Photo upload error")
@@ -351,7 +362,7 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
       })
 
       if (response.ok) {
-        setTeamPhotos(prev => prev.filter(photo => photo.id !== photoId))
+        setTeamPhotos((prev) => prev.filter((photo) => photo.id !== photoId))
         setSuccess(locale === "ru" ? "Фото удалено" : "Photo deleted")
       }
     } catch {
@@ -379,7 +390,9 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
       setFeedback(data)
       setSuccess(locale === "ru" ? "Спасибо, отзыв сохранён" : "Thank you, feedback saved")
     } catch (error) {
-      setError(error instanceof Error ? error.message : locale === "ru" ? "Ошибка сохранения отзыва" : "Feedback save error")
+      setError(
+        error instanceof Error ? error.message : locale === "ru" ? "Ошибка сохранения отзыва" : "Feedback save error",
+      )
     } finally {
       setIsSavingFeedback(false)
     }
@@ -437,7 +450,8 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
   const isApproved = application?.status === "APPROVED"
   const approvedRole = application?.approvedRole || application?.requestedRole
   const canUploadFiles = isApproved && approvedRole !== "EXPERT" && ["IN_PROGRESS", "SCORING"].includes(event.status)
-  const canUploadPhotos = isApproved && ["IN_PROGRESS", "SCORING", "RESULTS_PUBLISHED", "ARCHIVED"].includes(event.status)
+  const canUploadPhotos =
+    isApproved && ["IN_PROGRESS", "SCORING", "RESULTS_PUBLISHED", "ARCHIVED"].includes(event.status)
   const canLeaveFeedback = isApproved && ["RESULTS_PUBLISHED", "ARCHIVED"].includes(event.status)
 
   return (
@@ -454,16 +468,10 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
         </div>
       </div>
 
-      {error && (
-        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-md">
-          {error}
-        </div>
-      )}
+      {error && <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-md">{error}</div>}
 
       {success && (
-        <div className="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-md">
-          {success}
-        </div>
+        <div className="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-md">{success}</div>
       )}
 
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
@@ -473,32 +481,32 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
               <CardTitle className="text-lg">{t.events.information}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              {eventDescription && (
-                <p className="text-gray-600">{eventDescription}</p>
-              )}
-            <div className="space-y-2 text-sm">
-              <div className="flex items-center gap-2 text-gray-600">
-                <Calendar className="h-4 w-4" />
-                <span>
-                  {t.events.eventDates}: {format(new Date(event.eventStart), "d MMMM", { locale: dateLocale })} —{" "}
-                  {format(new Date(event.eventEnd), "d MMMM yyyy", { locale: dateLocale })}
-                </span>
+              {eventDescription && <p className="text-gray-600">{eventDescription}</p>}
+              <div className="space-y-2 text-sm">
+                <div className="flex items-center gap-2 text-gray-600">
+                  <Calendar className="h-4 w-4" />
+                  <span>
+                    {t.events.eventDates}: {format(new Date(event.eventStart), "d MMMM", { locale: dateLocale })} —{" "}
+                    {format(new Date(event.eventEnd), "d MMMM yyyy", { locale: dateLocale })}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 text-gray-600">
+                  <Clock className="h-4 w-4" />
+                  <span>
+                    {t.events.registrationUntil}:{" "}
+                    {format(new Date(event.registrationEnd), "d MMMM yyyy", { locale: dateLocale })}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 text-gray-600">
+                  <Users className="h-4 w-4" />
+                  <span>
+                    {t.events.teamSizeLabel}:{" "}
+                    {event.minTeamSize === event.maxTeamSize
+                      ? `${event.minTeamSize} ${t.events.persons}`
+                      : `${event.minTeamSize}–${event.maxTeamSize} ${t.events.persons}`}
+                  </span>
+                </div>
               </div>
-              <div className="flex items-center gap-2 text-gray-600">
-                <Clock className="h-4 w-4" />
-                <span>
-                  {t.events.registrationUntil}: {format(new Date(event.registrationEnd), "d MMMM yyyy", { locale: dateLocale })}
-                </span>
-              </div>
-              <div className="flex items-center gap-2 text-gray-600">
-                <Users className="h-4 w-4" />
-                <span>
-                  {t.events.teamSizeLabel}: {event.minTeamSize === event.maxTeamSize
-                    ? `${event.minTeamSize} ${t.events.persons}`
-                    : `${event.minTeamSize}–${event.maxTeamSize} ${t.events.persons}`}
-                </span>
-              </div>
-            </div>
 
               {teamInfo && (
                 <div className="mt-4 p-3 bg-red-50 rounded-lg">
@@ -564,14 +572,17 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
                   ) : (
                     <Loader2 className="h-5 w-5 text-yellow-600" />
                   )}
-                  <span className={`px-2 py-1 rounded-full text-sm font-medium ${getStatusBadge(application.status).className}`}>
+                  <span
+                    className={`px-2 py-1 rounded-full text-sm font-medium ${getStatusBadge(application.status).className}`}
+                  >
                     {getStatusBadge(application.status).label}
                   </span>
                 </div>
 
                 {application.createdAt && (
                   <p className="text-sm text-gray-500">
-                    {t.events.submitted}: {format(new Date(application.createdAt), "d MMMM yyyy, HH:mm", { locale: dateLocale })}
+                    {t.events.submitted}:{" "}
+                    {format(new Date(application.createdAt), "d MMMM yyyy, HH:mm", { locale: dateLocale })}
                   </p>
                 )}
 
@@ -600,17 +611,16 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
                   </div>
                 )}
 
-                {application.status === "PENDING" && (
-                  <Button variant="outline" onClick={handleWithdrawApplication} className="w-full">
-                    {t.events.withdrawApplication}
-                  </Button>
-                )}
+                {["PENDING", "APPROVED"].includes(application.status) &&
+                  !["RESULTS_PUBLISHED", "ARCHIVED"].includes(event.status) && (
+                    <Button variant="outline" onClick={handleWithdrawApplication} className="w-full">
+                      {t.events.withdrawApplication}
+                    </Button>
+                  )}
               </div>
             ) : event.status === "REGISTRATION_OPEN" ? (
               <div className="space-y-4">
-                <p className="text-sm text-gray-600">
-                  {t.events.applyDescription}
-                </p>
+                <p className="text-sm text-gray-600">{t.events.applyDescription}</p>
 
                 {/* Уведомление об отмене заявки */}
                 <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
@@ -688,9 +698,7 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
                 </Button>
               </div>
             ) : (
-              <p className="text-gray-500 text-center py-4">
-                {t.events.registrationClosed}
-              </p>
+              <p className="text-gray-500 text-center py-4">{t.events.registrationClosed}</p>
             )}
           </CardContent>
         </Card>
@@ -707,28 +715,19 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
           </CardHeader>
           <CardContent>
             {modules.length === 0 ? (
-              <p className="text-gray-500 text-center py-4">
-                {t.events.schemaNotConfigured}
-              </p>
+              <p className="text-gray-500 text-center py-4">{t.events.schemaNotConfigured}</p>
             ) : !canUploadFiles ? (
-              <p className="text-gray-500 text-center py-4">
-                {t.events.uploadDuringEvent}
-              </p>
+              <p className="text-gray-500 text-center py-4">{t.events.uploadDuringEvent}</p>
             ) : (
               <div className="space-y-4">
-                <p className="text-sm text-gray-600">
-                  {t.events.uploadInstructions}
-                </p>
+                <p className="text-sm text-gray-600">{t.events.uploadInstructions}</p>
                 <div className="space-y-3">
                   {modules.map((module) => {
-                    const existingFile = teamFiles.find(f => f.moduleCode === module.code)
+                    const existingFile = teamFiles.find((f) => f.moduleCode === module.code)
                     const isUploading = uploadingModule === module.code
 
                     return (
-                      <div
-                        key={module.id}
-                        className="p-4 border rounded-lg"
-                      >
+                      <div key={module.id} className="p-4 border rounded-lg">
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                           <div>
                             <p className="font-medium text-gray-900">
@@ -759,7 +758,9 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
                             )}
                             <input
                               type="file"
-                              ref={(el) => { fileInputRefs.current[module.code] = el }}
+                              ref={(el) => {
+                                fileInputRefs.current[module.code] = el
+                              }}
                               className="hidden"
                               onChange={(e) => {
                                 const file = e.target.files?.[0]
@@ -874,7 +875,9 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
           <CardContent className="space-y-4">
             {feedback && (
               <div className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800">
-                {locale === "ru" ? "Ваш отзыв уже сохранён. Его можно обновить." : "Your feedback is saved. You can update it."}
+                {locale === "ru"
+                  ? "Ваш отзыв уже сохранён. Его можно обновить."
+                  : "Your feedback is saved. You can update it."}
               </div>
             )}
             <div>
@@ -883,7 +886,7 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
               </label>
               <select
                 value={feedbackForm.rating}
-                onChange={(event) => setFeedbackForm(prev => ({ ...prev, rating: Number(event.target.value) }))}
+                onChange={(event) => setFeedbackForm((prev) => ({ ...prev, rating: Number(event.target.value) }))}
                 className="h-10 w-full rounded-md border border-gray-300 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
               >
                 {[5, 4, 3, 2, 1].map((rating) => (
@@ -895,21 +898,21 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
             </div>
             <textarea
               value={feedbackForm.pros}
-              onChange={(event) => setFeedbackForm(prev => ({ ...prev, pros: event.target.value }))}
+              onChange={(event) => setFeedbackForm((prev) => ({ ...prev, pros: event.target.value }))}
               rows={3}
               placeholder={locale === "ru" ? "Что понравилось" : "What worked well"}
               className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
             />
             <textarea
               value={feedbackForm.cons}
-              onChange={(event) => setFeedbackForm(prev => ({ ...prev, cons: event.target.value }))}
+              onChange={(event) => setFeedbackForm((prev) => ({ ...prev, cons: event.target.value }))}
               rows={3}
               placeholder={locale === "ru" ? "Что можно улучшить" : "What can be improved"}
               className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
             />
             <textarea
               value={feedbackForm.suggestions}
-              onChange={(event) => setFeedbackForm(prev => ({ ...prev, suggestions: event.target.value }))}
+              onChange={(event) => setFeedbackForm((prev) => ({ ...prev, suggestions: event.target.value }))}
               rows={3}
               placeholder={locale === "ru" ? "Предложения" : "Suggestions"}
               className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
@@ -917,7 +920,7 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
             <Checkbox
               name="wouldRecommend"
               checked={feedbackForm.wouldRecommend}
-              onChange={(event) => setFeedbackForm(prev => ({ ...prev, wouldRecommend: event.target.checked }))}
+              onChange={(event) => setFeedbackForm((prev) => ({ ...prev, wouldRecommend: event.target.checked }))}
               label={locale === "ru" ? "Порекомендую коллегам" : "I would recommend it to colleagues"}
             />
             <Button onClick={handleFeedbackSubmit} isLoading={isSavingFeedback}>

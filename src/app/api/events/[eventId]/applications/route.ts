@@ -1,3 +1,7 @@
+import { locked, audit, Conflict, syncRegistration } from "@/lib/event-management"
+import { detach, rosterChanged } from "@/lib/roster"
+import { scheduledStage } from "@/lib/event-time"
+import { z } from "zod"
 import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
@@ -10,10 +14,7 @@ function normalizeApplicationRole(value: unknown): EventApplicationRole {
   return value === "EXPERT" ? "EXPERT" : "PARTICIPANT"
 }
 
-export async function GET(
-  req: NextRequest,
-  { params }: { params: Promise<{ eventId: string }> }
-) {
+export async function GET(req: NextRequest, { params }: { params: Promise<{ eventId: string }> }) {
   try {
     const session = await auth()
     if (!session?.user?.id) {
@@ -31,6 +32,7 @@ export async function GET(
             select: {
               id: true,
               firstName: true,
+              middleName: true,
               lastName: true,
               email: true,
               organization: true,
@@ -54,15 +56,14 @@ export async function GET(
 
     return NextResponse.json(application)
   } catch (error) {
+    if (error instanceof Conflict || error instanceof z.ZodError)
+      return NextResponse.json({ error: error.message }, { status: 409 })
     console.error("Error fetching applications:", error)
     return NextResponse.json({ error: "Internal error" }, { status: 500 })
   }
 }
 
-export async function POST(
-  req: NextRequest,
-  { params }: { params: Promise<{ eventId: string }> }
-) {
+export async function POST(req: NextRequest, { params }: { params: Promise<{ eventId: string }> }) {
   try {
     const session = await auth()
     if (!session?.user?.id) {
@@ -72,55 +73,42 @@ export async function POST(
     const { eventId } = await params
     const body = await req.json()
 
-    // Check if event exists and registration is open
-    const event = await prisma.event.findUnique({
-      where: { id: eventId },
-    })
-
-    if (!event) {
-      return NextResponse.json({ error: "Мероприятие не найдено" }, { status: 404 })
-    }
-
-    if (event.status !== "REGISTRATION_OPEN") {
-      return NextResponse.json({ error: "Регистрация закрыта" }, { status: 400 })
-    }
-
-    // Check if user already applied
-    const existingApplication = await prisma.application.findUnique({
-      where: {
-        userId_eventId: {
-          userId: session.user.id,
-          eventId,
-        },
-      },
-    })
-
-    if (existingApplication) {
-      return NextResponse.json({ error: "Вы уже подали заявку на это мероприятие" }, { status: 400 })
-    }
-
-    // Create application
-    const application = await prisma.application.create({
-      data: {
-        userId: session.user.id,
+    await syncRegistration(eventId)
+    const userId = session.user.id
+    const application = await locked(eventId, async (tx) => {
+      const event = await tx.event.findUniqueOrThrow({ where: { id: eventId } })
+      const status =
+        event.autoRegistration && ["DRAFT", "REGISTRATION_OPEN", "REGISTRATION_CLOSED"].includes(event.status)
+          ? scheduledStage(event.registrationStart, event.registrationEnd)
+          : event.status
+      if (status !== "REGISTRATION_OPEN") throw new Conflict("Регистрация закрыта")
+      const where = { userId_eventId: { userId, eventId } }
+      const old = await tx.application.findUnique({ where })
+      if (old && old.status !== "WITHDRAWN") throw new Conflict("Заявка уже существует")
+      const data = {
+        userId,
         eventId,
-        agreedToRegulation: body.agreedToRegulation || false,
+        agreedToRegulation: body.agreedToRegulation === true,
         requestedRole: normalizeApplicationRole(body.requestedRole),
-        status: "PENDING",
-      },
+        status: "PENDING" as const,
+        approvedRole: null,
+        comment: null,
+        createdAt: new Date(),
+      }
+      const result = await tx.application.upsert({ where, create: data, update: data })
+      await audit(tx, eventId, userId, "apply", { old, result })
+      return result
     })
-
     return NextResponse.json(application, { status: 201 })
   } catch (error) {
+    if (error instanceof Conflict || error instanceof z.ZodError)
+      return NextResponse.json({ error: error.message }, { status: 409 })
     console.error("Error creating application:", error)
     return NextResponse.json({ error: "Ошибка подачи заявки" }, { status: 500 })
   }
 }
 
-export async function PATCH(
-  req: NextRequest,
-  { params }: { params: Promise<{ eventId: string }> }
-) {
+export async function PATCH(req: NextRequest, { params }: { params: Promise<{ eventId: string }> }) {
   try {
     const session = await auth()
     if (!session?.user?.id) {
@@ -132,69 +120,52 @@ export async function PATCH(
       return NextResponse.json({ error: "Forbidden" }, { status: 403 })
     }
 
-    const { applicationId, status, comment, approvedRole } = await req.json()
-
-    const existingApplication = await prisma.application.findUnique({
-      where: { id: applicationId },
-      include: {
-        user: {
-          select: {
-            id: true,
-            role: true,
-          },
-        },
-      },
-    })
-
-    if (!existingApplication || existingApplication.eventId !== eventId) {
-      return NextResponse.json({ error: "Application not found" }, { status: 404 })
-    }
-
-    const normalizedApprovedRole = normalizeApplicationRole(
-      approvedRole ?? existingApplication.approvedRole ?? existingApplication.requestedRole
-    )
-
-    const application = await prisma.$transaction(async (tx) => {
-      const updatedApplication = await tx.application.update({
-        where: { id: applicationId },
-        data: {
-          status,
-          comment,
-          approvedRole: status === "APPROVED" ? normalizedApprovedRole : existingApplication.approvedRole,
-        },
+    const input = await req.json()
+    const ids = z
+      .array(z.string())
+      .min(1)
+      .parse(input.applicationIds ?? [input.applicationId])
+    const status = z.enum(["APPROVED", "REJECTED", "PENDING", "WITHDRAWN"]).parse(input.status)
+    const actor = session.user.id
+    const updated = await locked(eventId, async (tx) => {
+      const apps = await tx.application.findMany({
+        where: { eventId, id: { in: ids } },
+        include: { user: { select: { role: true } } },
       })
-
-      if (status === "APPROVED") {
+      if (apps.length !== ids.length) throw new Conflict("Обновите список заявок")
+      const results = []
+      for (const app of apps) {
+        if ((input.applicationIds || ["APPROVED", "REJECTED"].includes(status)) && app.status !== "PENDING")
+          throw new Conflict("Статус заявки уже изменился")
+        const role = normalizeApplicationRole(input.roles?.[app.id] ?? input.approvedRole ?? app.requestedRole)
+        const removed =
+          app.status === "APPROVED" && status !== "APPROVED" ? await detach(tx, eventId, app.userId) : null
+        const result = await tx.application.update({
+          where: { id: app.id },
+          data: { status, approvedRole: status === "APPROVED" ? role : null, comment: input.comment },
+        })
         if (
-          normalizedApprovedRole === "EXPERT" &&
-          !["ADMIN", "ORGANIZER"].includes(existingApplication.user.role)
-        ) {
-          await tx.user.update({
-            where: { id: existingApplication.user.id },
-            data: { role: "EXPERT" },
-          })
-        } else if (existingApplication.user.role === "GUEST") {
-          await tx.user.update({
-            where: { id: existingApplication.user.id },
-            data: { role: "PARTICIPANT" },
-          })
-        }
+          status === "APPROVED" &&
+          !["ADMIN", "ORGANIZER"].includes(app.user.role) &&
+          (role === "EXPERT" || app.user.role === "GUEST")
+        )
+          await tx.user.update({ where: { id: app.userId }, data: { role } })
+        if (removed) await rosterChanged(tx, eventId, actor, "detach", removed, [app.userId])
+        results.push(result)
       }
-
-      return updatedApplication
+      await audit(tx, eventId, actor, "decision", { from: apps, to: results })
+      return results
     })
-
-    return NextResponse.json(application)
+    return NextResponse.json(input.applicationIds ? updated : updated[0])
   } catch (error) {
+    if (error instanceof Conflict || error instanceof z.ZodError)
+      return NextResponse.json({ error: error.message }, { status: 409 })
     console.error("Error updating application:", error)
     return NextResponse.json({ error: "Internal error" }, { status: 500 })
   }
 }
 
-export async function DELETE(
-  req: NextRequest,
-  { params }: { params: Promise<{ eventId: string }> }
-) {
+export async function DELETE(req: NextRequest, { params }: { params: Promise<{ eventId: string }> }) {
   try {
     const session = await auth()
     if (!session?.user?.id) {
@@ -203,30 +174,26 @@ export async function DELETE(
 
     const { eventId } = await params
 
-    // User can withdraw their own application
-    const application = await prisma.application.findUnique({
-      where: {
-        userId_eventId: {
-          userId: session.user.id,
-          eventId,
-        },
-      },
+    const userId = session.user.id
+    await locked(eventId, async (tx) => {
+      const app = await tx.application.findUnique({
+        where: { userId_eventId: { eventId, userId } },
+        include: { event: { select: { status: true } } },
+      })
+      if (
+        !app ||
+        !["PENDING", "APPROVED"].includes(app.status) ||
+        ["RESULTS_PUBLISHED", "ARCHIVED"].includes(app.event.status)
+      )
+        throw new Conflict("Отзыв заявки недоступен")
+      const removed = await detach(tx, eventId, userId)
+      await tx.application.update({ where: { id: app.id }, data: { status: "WITHDRAWN", approvedRole: null } })
+      await rosterChanged(tx, eventId, userId, "withdraw", { app, removed }, [userId])
     })
-
-    if (!application) {
-      return NextResponse.json({ error: "Заявка не найдена" }, { status: 404 })
-    }
-
-    if (application.status !== "PENDING") {
-      return NextResponse.json({ error: "Нельзя отозвать обработанную заявку" }, { status: 400 })
-    }
-
-    await prisma.application.delete({
-      where: { id: application.id },
-    })
-
     return NextResponse.json({ success: true })
   } catch (error) {
+    if (error instanceof Conflict || error instanceof z.ZodError)
+      return NextResponse.json({ error: error.message }, { status: 409 })
     console.error("Error deleting application:", error)
     return NextResponse.json({ error: "Internal error" }, { status: 500 })
   }

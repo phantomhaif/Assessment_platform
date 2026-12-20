@@ -68,7 +68,7 @@ export function EventSelector({
       {label && (
         <label className="block text-sm font-medium text-gray-700">{label}</label>
       )}
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,260px)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,300px)_minmax(0,1fr)]">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
           <input
@@ -77,8 +77,8 @@ export function EventSelector({
             onChange={(e) => setSearch(e.target.value)}
             placeholder={
               locale === "ru"
-                ? "Поиск по мероприятию или компетенции..."
-                : "Search by event or competency..."
+                ? "Мероприятие или компетенция"
+                : "Event or competency"
             }
             className="h-10 w-full rounded-md border border-gray-300 bg-white pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
           />

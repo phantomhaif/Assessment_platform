@@ -6,6 +6,7 @@ import { enUS, ru } from "date-fns/locale"
 import { Upload, Download, Trash2, FolderOpen, Calendar, Users, AlertCircle, FileText, Loader2 } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { ModuleSchedule } from "@/components/module-schedule"
 import { useI18n } from "@/lib/i18n/context"
 
 interface ModuleItem {
@@ -102,7 +103,7 @@ export default function SubmissionsPage() {
       locale === "ru"
         ? "Загрузка доступна только в статусах «В процессе» и «Оценивание»."
         : 'Uploads are only available during "In Progress" and "Scoring" statuses.',
-    [locale]
+    [locale],
   )
 
   const handleFileUpload = async (teamId: string, moduleCode: string, file: File) => {
@@ -123,9 +124,7 @@ export default function SubmissionsPage() {
 
       const data = await response.json()
       if (!response.ok) {
-        throw new Error(
-          data.error || (locale === "ru" ? "Ошибка загрузки файла" : "File upload error")
-        )
+        throw new Error(data.error || (locale === "ru" ? "Ошибка загрузки файла" : "File upload error"))
       }
 
       setItems((prev) =>
@@ -135,15 +134,11 @@ export default function SubmissionsPage() {
                 ...item,
                 files: [...item.files.filter((teamFile) => teamFile.moduleCode !== moduleCode), data],
               }
-            : item
-        )
+            : item,
+        ),
       )
 
-      setSuccess(
-        locale === "ru"
-          ? `Файл по модулю ${moduleCode} загружен`
-          : `File for module ${moduleCode} uploaded`
-      )
+      setSuccess(locale === "ru" ? `Файл по модулю ${moduleCode} загружен` : `File for module ${moduleCode} uploaded`)
     } catch (uploadError) {
       console.error("Error uploading file:", uploadError)
       setError(
@@ -151,7 +146,7 @@ export default function SubmissionsPage() {
           ? uploadError.message
           : locale === "ru"
             ? "Ошибка загрузки файла"
-            : "File upload error"
+            : "File upload error",
       )
     } finally {
       setUploadingKey(null)
@@ -179,15 +174,11 @@ export default function SubmissionsPage() {
                 ...item,
                 files: item.files.filter((teamFile) => teamFile.id !== fileId),
               }
-            : item
-        )
+            : item,
+        ),
       )
 
-      setSuccess(
-        locale === "ru"
-          ? `Файл по модулю ${moduleCode} удалён`
-          : `File for module ${moduleCode} deleted`
-      )
+      setSuccess(locale === "ru" ? `Файл по модулю ${moduleCode} удалён` : `File for module ${moduleCode} deleted`)
     } catch (deleteError) {
       console.error("Error deleting file:", deleteError)
       setError(locale === "ru" ? "Ошибка удаления файла" : "File deletion error")
@@ -215,9 +206,12 @@ export default function SubmissionsPage() {
             : "Dedicated area for uploading final files by module."}
         </p>
       </div>
+      <ModuleSchedule />
 
       {error && <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-red-700">{error}</div>}
-      {success && <div className="rounded-md border border-green-200 bg-green-50 px-4 py-3 text-green-700">{success}</div>}
+      {success && (
+        <div className="rounded-md border border-green-200 bg-green-50 px-4 py-3 text-green-700">{success}</div>
+      )}
 
       {items.length === 0 ? (
         <Card>
@@ -298,7 +292,9 @@ export default function SubmissionsPage() {
                                   </p>
                                   <p>
                                     {formatFileSize(existingFile.fileSize)} ·{" "}
-                                    {format(new Date(existingFile.createdAt), "d MMM yyyy, HH:mm", { locale: dateLocale })}
+                                    {format(new Date(existingFile.createdAt), "d MMM yyyy, HH:mm", {
+                                      locale: dateLocale,
+                                    })}
                                   </p>
                                 </div>
                               ) : (

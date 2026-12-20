@@ -1,5 +1,7 @@
 "use client"
 
+import { competencyKey } from "@/lib/events"
+import { EventSelector } from "@/components/ui/event-selector"
 import { useEffect, useMemo, useState } from "react"
 import { Award, Medal, TrendingDown, TrendingUp, Trophy, Users } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -65,7 +67,7 @@ export default function RankingsPage() {
   useEffect(() => {
     const fetchEvents = async () => {
       try {
-        const response = await fetch("/api/events")
+        const response = await fetch("/api/rankings?view=events")
         if (!response.ok) {
           setIsLoading(false)
           return
@@ -78,7 +80,7 @@ export default function RankingsPage() {
         const firstLive = data.find((event) => LIVE_STATUSES.has(event.status))
 
         if (firstPublished) {
-          setCompetency(firstPublished.competency)
+          setCompetency(competencyKey(firstPublished.competency))
         }
         if (firstLive) {
           setEventId(firstLive.id)
@@ -97,16 +99,16 @@ export default function RankingsPage() {
   const liveEvents = useMemo(() => events.filter((event) => LIVE_STATUSES.has(event.status)), [events])
 
   const competencyOptions = publishedEvents.reduce<CompetencyOption[]>((items, event) => {
-    if (!items.some((item) => item.key === event.competency)) {
+    if (!items.some((item) => item.key === competencyKey(event.competency))) {
       items.push({
-        key: event.competency,
+        key: competencyKey(event.competency),
         label: getLocalizedCompetency(event, locale),
       })
     }
     return items
   }, [])
 
-  const competencyEvents = publishedEvents.filter((event) => event.competency === competency)
+  const competencyEvents = publishedEvents.filter((event) => competencyKey(event.competency) === competency)
 
   useEffect(() => {
     if (view !== "teams" || period !== "event") {
@@ -130,6 +132,7 @@ export default function RankingsPage() {
   }, [view, liveEvents, eventId])
 
   useEffect(() => {
+    let active = true
     const fetchRankings = async () => {
       if (view === "teams" && !competency) {
         setRankings([])
@@ -161,12 +164,14 @@ export default function RankingsPage() {
         }
 
         const response = await fetch(`/api/rankings?${params.toString()}`)
+        if (!active) return
         if (!response.ok) {
           setRankings([])
           return
         }
 
         const data = await response.json()
+        if (!active) return
         if (view === "live") {
           const payload = data as LivePayload
           setRankings(payload.rankings || [])
@@ -179,14 +184,18 @@ export default function RankingsPage() {
           setLiveDays([])
         }
       } catch (error) {
+        if (!active) return
         console.error("Error fetching rankings:", error)
         setRankings([])
       } finally {
-        setIsLoading(false)
+        if (active) setIsLoading(false)
       }
     }
 
     void fetchRankings()
+    return () => {
+      active = false
+    }
   }, [view, period, competency, eventId, liveDay, locale])
 
   const selectedCompetencyLabel =
@@ -246,7 +255,7 @@ export default function RankingsPage() {
                   onChange={(value) => {
                     setCompetency(value)
                     if (period === "event") {
-                      const nextEvents = publishedEvents.filter((ev) => ev.competency === value)
+                      const nextEvents = publishedEvents.filter((ev) => competencyKey(ev.competency) === value)
                       setEventId(nextEvents[0]?.id || "")
                     }
                   }}
@@ -280,30 +289,30 @@ export default function RankingsPage() {
               )}
 
               {view === "teams" && period === "event" && (
-                <FilterSelect
+                <EventSelector
+                  locale={locale}
+                  events={competencyEvents}
+                  placeholder={locale === "ru" ? "Мероприятие" : "Event"}
+                  className="md:col-span-2"
                   label={locale === "ru" ? "Мероприятие" : "Event"}
                   value={eventId}
                   onChange={setEventId}
-                  options={competencyEvents.map((event) => ({
-                    value: event.id,
-                    label: getLocalizedEventName(event, locale),
-                  }))}
                 />
               )}
 
               {view === "live" && (
                 <>
-                  <FilterSelect
+                  <EventSelector
+                    locale={locale}
+                    events={liveEvents}
+                    placeholder={locale === "ru" ? "Мероприятие" : "Event"}
+                    className="md:col-span-2"
                     label={locale === "ru" ? "Мероприятие" : "Event"}
                     value={eventId}
                     onChange={(value) => {
                       setEventId(value)
                       setLiveDay("")
                     }}
-                    options={liveEvents.map((event) => ({
-                      value: event.id,
-                      label: getLocalizedEventName(event, locale),
-                    }))}
                   />
                   <FilterSelect
                     label={locale === "ru" ? "День" : "Day"}
@@ -346,7 +355,12 @@ export default function RankingsPage() {
           <CardContent>
             <div className="space-y-2">
               {rankings.map((ranking, index) => (
-                <RankingRow key={`${ranking.id || ranking.name}-${index}`} ranking={ranking} view={view} locale={locale} />
+                <RankingRow
+                  key={`${ranking.id || ranking.name}-${index}`}
+                  ranking={ranking}
+                  view={view}
+                  locale={locale}
+                />
               ))}
             </div>
           </CardContent>
@@ -391,16 +405,16 @@ function FilterSelect({
 
 function RankingRow({ ranking, view, locale }: { ranking: Ranking; view: RankingView; locale: "ru" | "en" }) {
   return (
-    <div className={`flex flex-col gap-4 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between ${getMedalColor(ranking.rank)}`}>
+    <div
+      className={`flex flex-col gap-4 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between ${getMedalColor(ranking.rank)}`}
+    >
       <div className="flex flex-1 items-start gap-4">
         <div className="flex w-12 items-center justify-center">{getMedalIcon(ranking.rank)}</div>
         <div className="min-w-0 flex-1">
           <div className="flex items-start gap-3">
             <span className="w-10 shrink-0 text-2xl font-bold text-[#dce4f0]">#{ranking.rank}</span>
             <div className="min-w-0">
-              <p className="break-words text-lg font-semibold text-[#f5f7fb]">
-                {ranking.name}
-              </p>
+              <p className="break-words text-lg font-semibold text-[#f5f7fb]">{ranking.name}</p>
               <p className="mt-1 text-sm text-gray-500">{getMetaLine(ranking, view, locale)}</p>
             </div>
           </div>
@@ -447,9 +461,12 @@ function getMetaLine(ranking: Ranking, view: RankingView, locale: "ru" | "en") {
   if (ranking.organization) parts.push(ranking.organization)
   if (ranking.eventsCount) parts.push(`${ranking.eventsCount} ${locale === "ru" ? "меропр." : "events"}`)
   if (ranking.teamsCount) parts.push(`${ranking.teamsCount} ${locale === "ru" ? "команд" : "teams"}`)
-  if (ranking.participantsCount) parts.push(`${ranking.participantsCount} ${locale === "ru" ? "участн." : "participants"}`)
-  if (ranking.competenciesCount) parts.push(`${ranking.competenciesCount} ${locale === "ru" ? "компет." : "competencies"}`)
-  if (view === "live" && ranking.previousRank) parts.push(`${locale === "ru" ? "вчера" : "previous"} #${ranking.previousRank}`)
+  if (ranking.participantsCount)
+    parts.push(`${ranking.participantsCount} ${locale === "ru" ? "участн." : "participants"}`)
+  if (ranking.competenciesCount)
+    parts.push(`${ranking.competenciesCount} ${locale === "ru" ? "компет." : "competencies"}`)
+  if (view === "live" && ranking.previousRank)
+    parts.push(`${locale === "ru" ? "вчера" : "previous"} #${ranking.previousRank}`)
 
   return parts.length > 0 ? parts.join(" · ") : locale === "ru" ? "Сводный результат" : "Aggregated result"
 }

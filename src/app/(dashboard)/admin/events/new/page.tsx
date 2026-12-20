@@ -1,12 +1,14 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
 import { ArrowLeft } from "lucide-react"
 import Link from "next/link"
+import { competencyKey } from "@/lib/events"
+import { instant, localInput } from "@/lib/event-time"
 import { useI18n } from "@/lib/i18n/context"
 
 export default function NewEventPage() {
@@ -24,6 +26,8 @@ export default function NewEventPage() {
     competencyEn: "",
     eventFormat: "OFFLINE" as "ONLINE" | "OFFLINE",
     location: "",
+    timeZone: "Europe/Moscow",
+    autoRegistration: true,
     registrationStart: "",
     registrationEnd: "",
     eventStart: "",
@@ -32,11 +36,43 @@ export default function NewEventPage() {
     minTeamSize: 1,
   })
 
+  type Preset = Pick<typeof formData, "competency" | "competencyEn" | "description" | "descriptionEn"> & { id: string }
+  const [presets, setPresets] = useState<Preset[]>([])
+  const [copyFrom, setCopyFrom] = useState("")
+  useEffect(() => {
+    const source = new URLSearchParams(location.search).get("copyFrom")
+    fetch("/api/events")
+      .then((r) => r.json())
+      .then((rows: Preset[]) => {
+        setPresets(
+          rows.filter(
+            (item, index) =>
+              rows.findIndex((x) => competencyKey(x.competency) === competencyKey(item.competency)) === index,
+          ),
+        )
+        const item = rows.find((x) => x.id === source)
+        if (item) {
+          setCopyFrom(item.id)
+          setFormData((prev) => ({ ...prev, ...fields(item), autoRegistration: false }))
+        }
+      })
+      .catch(() => setError(t.eventForm.createError))
+  }, [t.eventForm.createError])
+
+  function fields(item?: Preset) {
+    return {
+      competency: item?.competency || "",
+      competencyEn: item?.competencyEn || "",
+      description: item?.description || "",
+      descriptionEn: item?.descriptionEn || "",
+    }
+  }
+
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value, type } = e.target
-    setFormData(prev => ({
+    setFormData((prev) => ({
       ...prev,
-      [name]: type === "number" ? parseInt(value) || 0 : value
+      [name]: type === "number" ? parseInt(value) || 0 : value,
     }))
   }
 
@@ -49,7 +85,14 @@ export default function NewEventPage() {
       const response = await fetch("/api/events", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({
+          ...formData,
+          copyFrom,
+          registrationStart: instant(formData.registrationStart, formData.timeZone),
+          registrationEnd: instant(formData.registrationEnd, formData.timeZone),
+          eventStart: instant(formData.eventStart, formData.timeZone),
+          eventEnd: instant(formData.eventEnd, formData.timeZone),
+        }),
       })
 
       if (!response.ok) {
@@ -81,9 +124,7 @@ export default function NewEventPage() {
       </div>
 
       {error && (
-        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-md text-sm">
-          {error}
-        </div>
+        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-md text-sm">{error}</div>
       )}
 
       <form onSubmit={handleSubmit}>
@@ -109,6 +150,28 @@ export default function NewEventPage() {
               placeholder="Event name in English"
             />
 
+            {copyFrom && (
+              <p>
+                {locale === "ru"
+                  ? "Копия со схемой, протоколами и фонами паспортов. Укажите новые названия и даты."
+                  : "Copy with assessment schema, protocols and passport backgrounds. Enter new names and dates."}
+              </p>
+            )}
+            <label className="block">
+              {t.events.competency}
+              <select
+                className="block w-full rounded border p-2"
+                value={presets.find((x) => x.competency === formData.competency)?.id || ""}
+                onChange={(e) => setFormData({ ...formData, ...fields(presets.find((x) => x.id === e.target.value)) })}
+              >
+                <option value="">{locale === "ru" ? "Создать новую" : "Create new"}</option>
+                {presets.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {(locale === "en" && x.competencyEn) || x.competency}
+                  </option>
+                ))}
+              </select>
+            </label>
             <Input
               label={`${t.events.competency} *`}
               name="competency"
@@ -127,9 +190,7 @@ export default function NewEventPage() {
             />
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                {t.common.description}
-              </label>
+              <label className="block text-sm font-medium text-gray-700 mb-1">{t.common.description}</label>
               <textarea
                 name="description"
                 value={formData.description}
@@ -195,6 +256,29 @@ export default function NewEventPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <label className="block">
+                {locale === "ru" ? "Часовой пояс" : "Time zone"}
+                <select
+                  className="block w-full border rounded p-2"
+                  name="timeZone"
+                  value={formData.timeZone}
+                  onChange={handleChange}
+                >
+                  {["UTC", ...Intl.supportedValuesOf("timeZone")].map((zone) => (
+                    <option key={zone}>{zone}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={formData.autoRegistration}
+                  onChange={(e) => setFormData({ ...formData, autoRegistration: e.target.checked })}
+                />
+                {locale === "ru"
+                  ? "Открывать и закрывать регистрацию по расписанию"
+                  : "Open and close registration automatically"}
+              </label>
               <Input
                 label={`${t.events.registrationStart} *`}
                 name="registrationStart"

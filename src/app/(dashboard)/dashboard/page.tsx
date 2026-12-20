@@ -6,6 +6,7 @@ import Link from "next/link"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { ArrowRight } from "lucide-react"
+import { ModuleSchedule } from "@/components/module-schedule"
 import { useI18n } from "@/lib/i18n/context"
 import { ContactsSection } from "@/components/layout/contacts-section"
 import { format } from "date-fns"
@@ -86,11 +87,11 @@ export default function DashboardPage() {
             const userApps: Application[] = []
 
             for (const event of eventsData) {
-              if (event.userApplication) {
+              if (event.currentApplication) {
                 userApps.push({
-                  id: event.userApplication.id,
-                  status: event.userApplication.status,
-                  createdAt: event.userApplication.createdAt,
+                  id: event.currentApplication.id,
+                  status: event.currentApplication.status,
+                  createdAt: event.currentApplication.createdAt,
                   event: {
                     id: event.id,
                     name: event.name,
@@ -165,16 +166,11 @@ export default function DashboardPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">
-          {isAdmin
-            ? t.dashboard.title
-            : isExpert
-              ? t.nav.scoring
-              : locale === "ru"
-                ? "Мои мероприятия"
-                : "My Events"}
+          {isAdmin ? t.dashboard.title : isExpert ? t.nav.scoring : locale === "ru" ? "Мои мероприятия" : "My Events"}
         </h1>
         {isAdmin && <p className="mt-1 text-gray-500">{t.dashboard.adminSubtitle}</p>}
       </div>
+      <ModuleSchedule />
 
       {!isAdmin && !isExpert && (
         <div className="grid grid-cols-1 gap-6 md:grid-cols-3">

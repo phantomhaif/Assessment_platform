@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
 import { ArrowLeft, Plus, Users, Trash2, UserPlus, X, FileText, Download, ChevronDown, ChevronUp } from "lucide-react"
+import { TeamTools, MemberPicker } from "@/components/team-tools"
 import { useI18n } from "@/lib/i18n/context"
 
 interface TeamFile {
@@ -44,6 +45,7 @@ interface User {
   lastName: string
   email: string
   organization: string | null
+  middleName?: string
   eventRole?: "MEMBER" | "EXPERT"
 }
 
@@ -60,6 +62,7 @@ export default function EventTeamsPage({ params }: { params: Promise<{ eventId: 
   const [teams, setTeams] = useState<Team[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [showCreateForm, setShowCreateForm] = useState(false)
+  const [memberIds, setMemberIds] = useState<string[]>([])
   const [newTeamName, setNewTeamName] = useState("")
   const [isCreating, setIsCreating] = useState(false)
   const [event, setEvent] = useState<any>(null)
@@ -80,7 +83,7 @@ export default function EventTeamsPage({ params }: { params: Promise<{ eventId: 
     try {
       const [teamsRes, eventRes] = await Promise.all([
         fetch(`/api/events/${eventId}/teams`),
-        fetch(`/api/events/${eventId}`)
+        fetch(`/api/events/${eventId}`),
       ])
 
       if (teamsRes.ok) {
@@ -107,7 +110,8 @@ export default function EventTeamsPage({ params }: { params: Promise<{ eventId: 
           .filter((application: EventApplication) => application.status === "APPROVED")
           .map((application: EventApplication) => ({
             ...application.user,
-            eventRole: ((application.approvedRole ?? application.requestedRole) === "EXPERT" ? "EXPERT" : "MEMBER") as "EXPERT" | "MEMBER",
+            eventRole: ((application.approvedRole ?? application.requestedRole) === "EXPERT" ? "EXPERT" : "MEMBER") as
+              "EXPERT" | "MEMBER",
           }))
 
         setUsers(approvedUsers)
@@ -123,9 +127,7 @@ export default function EventTeamsPage({ params }: { params: Promise<{ eventId: 
       const response = await fetch(`/api/teams/${teamId}/files`)
       if (response.ok) {
         const files = await response.json()
-        setTeams(prev => prev.map(t =>
-          t.id === teamId ? { ...t, files } : t
-        ))
+        setTeams((prev) => prev.map((t) => (t.id === teamId ? { ...t, files } : t)))
       }
     } catch (error) {
       console.error("Error fetching files:", error)
@@ -139,7 +141,7 @@ export default function EventTeamsPage({ params }: { params: Promise<{ eventId: 
       setExpandedFilesTeamId(null)
     } else {
       setExpandedFilesTeamId(teamId)
-      const team = teams.find(t => t.id === teamId)
+      const team = teams.find((t) => t.id === teamId)
       if (!team?.files) {
         fetchTeamFiles(teamId)
       }
@@ -180,21 +182,41 @@ export default function EventTeamsPage({ params }: { params: Promise<{ eventId: 
 
       if (response.ok) {
         fetchData()
-      }
+      } else alert((await response.json()).error)
     } catch (error) {
       console.error("Error removing member:", error)
     }
   }
 
   const getAvailableUsers = (team: Team) => {
-    const teamMemberIds = team.members.map(m => m.user.id)
-    return users.filter(u =>
-      !teamMemberIds.includes(u.id) &&
-      (searchQuery === "" ||
-        u.firstName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        u.lastName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        u.email.toLowerCase().includes(searchQuery.toLowerCase()))
+    const assigned = new Set(teams.flatMap((t) => t.members.map((m) => m.user.id)))
+    return users.filter(
+      (u) =>
+        !assigned.has(u.id) &&
+        searchQuery
+          .toLowerCase()
+          .trim()
+          .split(/\s+/)
+          .every((word) => [u.lastName, u.firstName, u.middleName, u.email].join(" ").toLowerCase().includes(word)),
     )
+  }
+
+  const replaceMember = async (teamId: string, memberId: string, userId: string) => {
+    if (
+      !userId ||
+      !confirm(
+        locale === "ru"
+          ? "Заменить в команде? Заявка прежнего участника останется принятой."
+          : "Replace member and keep the original application approved?",
+      )
+    )
+      return
+    const response = await fetch(`/api/teams/${teamId}/members`, {
+      method: "PATCH",
+      body: JSON.stringify({ memberId, userId }),
+    })
+    if (response.ok) await fetchData()
+    else alert((await response.json()).error)
   }
 
   const handleCreateTeam = async (e: React.FormEvent) => {
@@ -206,14 +228,15 @@ export default function EventTeamsPage({ params }: { params: Promise<{ eventId: 
       const response = await fetch(`/api/events/${eventId}/teams`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: newTeamName }),
+        body: JSON.stringify({ name: newTeamName, memberIds }),
       })
 
       if (response.ok) {
         setNewTeamName("")
+        setMemberIds([])
         setShowCreateForm(false)
         fetchData()
-      }
+      } else alert((await response.json()).error)
     } catch (error) {
       console.error("Error creating team:", error)
     } finally {
@@ -230,9 +253,13 @@ export default function EventTeamsPage({ params }: { params: Promise<{ eventId: 
   }
 
   const handleAutoFormTeams = async () => {
-    if (!confirm(locale === "ru"
-      ? "Сформировать команды автоматически по организациям из подтвержденных заявок участников?"
-      : "Auto-form teams by organization from approved participant applications?")) {
+    if (
+      !confirm(
+        locale === "ru"
+          ? "Сформировать команды автоматически по организациям из подтвержденных заявок участников?"
+          : "Auto-form teams by organization from approved participant applications?",
+      )
+    ) {
       return
     }
 
@@ -265,7 +292,7 @@ export default function EventTeamsPage({ params }: { params: Promise<{ eventId: 
 
       if (response.ok) {
         fetchData()
-      }
+      } else alert((await response.json()).error)
     } catch (error) {
       console.error("Error deleting team:", error)
     }
@@ -312,12 +339,14 @@ export default function EventTeamsPage({ params }: { params: Promise<{ eventId: 
         </div>
       </div>
 
+      {teams.length > 0 && <TeamTools eventId={eventId} refresh={fetchData} />}
       {showCreateForm && (
         <Card>
           <CardHeader>
             <CardTitle>{t.teams.newTeam}</CardTitle>
           </CardHeader>
           <CardContent>
+            <MemberPicker key={eventId} eventId={eventId} teams={teams} ids={memberIds} change={setMemberIds} />
             <form onSubmit={handleCreateTeam} className="flex flex-col gap-3 sm:flex-row">
               <Input
                 placeholder={t.teams.teamNamePlaceholder}
@@ -351,23 +380,20 @@ export default function EventTeamsPage({ params }: { params: Promise<{ eventId: 
       ) : (
         <div className="space-y-4">
           {teams.map((team) => (
-            <Card key={team.id}>
+            <Card key={team.id} id={team.id}>
               <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <CardTitle className="text-lg">
                     {team.number && `#${team.number} `}
                     {team.name}
                   </CardTitle>
+                  <TeamTools team={team} eventId={eventId} refresh={fetchData} />
                   <p className="text-sm text-gray-500">
                     {team.members.length} {t.teams.membersCount}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => toggleFiles(team.id)}
-                  >
+                  <Button variant="outline" size="sm" onClick={() => toggleFiles(team.id)}>
                     <FileText className="h-4 w-4 mr-1" />
                     {t.teams.filesButton}
                     {expandedFilesTeamId === team.id ? (
@@ -384,11 +410,7 @@ export default function EventTeamsPage({ params }: { params: Promise<{ eventId: 
                     <UserPlus className="h-4 w-4 mr-1" />
                     {t.teams.addMember}
                   </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => handleDeleteTeam(team.id)}
-                  >
+                  <Button variant="ghost" size="icon" onClick={() => handleDeleteTeam(team.id)}>
                     <Trash2 className="h-4 w-4 text-red-500" />
                   </Button>
                 </div>
@@ -412,7 +434,8 @@ export default function EventTeamsPage({ params }: { params: Promise<{ eventId: 
                                 {t.scoring.module} {file.moduleCode}: {file.fileName}
                               </p>
                               <p className="text-sm text-gray-500">
-                                {formatFileSize(file.fileSize)} • {t.teams.uploadedBy}: {file.uploadedBy.lastName} {file.uploadedBy.firstName}
+                                {formatFileSize(file.fileSize)} • {t.teams.uploadedBy}: {file.uploadedBy.lastName}{" "}
+                                {file.uploadedBy.firstName}
                               </p>
                             </div>
                             <a href={file.fileUrl} target="_blank" rel="noopener noreferrer">
@@ -452,27 +475,31 @@ export default function EventTeamsPage({ params }: { params: Promise<{ eventId: 
                       className="mb-2"
                     />
                     <div className="max-h-48 overflow-y-auto space-y-1">
-                      {getAvailableUsers(team).slice(0, 10).map((user) => (
-                        <div
-                          key={user.id}
-                          className="flex flex-col gap-2 rounded bg-white p-2 hover:bg-gray-50 sm:flex-row sm:items-center sm:justify-between"
-                        >
-                          <div>
-                            <p className="text-sm font-medium">
-                              {user.lastName} {user.firstName}
-                            </p>
-                            <p className="text-xs text-gray-500">{user.email}</p>
-                            <p className="mt-1 text-xs text-gray-400">{getMemberRoleLabel(user.eventRole || "MEMBER")}</p>
-                          </div>
-                          <Button
-                            size="sm"
-                            onClick={() => handleAddMember(team.id, user.id, user.eventRole || "MEMBER")}
-                            disabled={isAddingMember}
+                      {getAvailableUsers(team)
+                        .slice(0, 10)
+                        .map((user) => (
+                          <div
+                            key={user.id}
+                            className="flex flex-col gap-2 rounded bg-white p-2 hover:bg-gray-50 sm:flex-row sm:items-center sm:justify-between"
                           >
-                            {t.applications.add}
-                          </Button>
-                        </div>
-                      ))}
+                            <div>
+                              <p className="text-sm font-medium">
+                                {user.lastName} {user.firstName}
+                              </p>
+                              <p className="text-xs text-gray-500">{user.email}</p>
+                              <p className="mt-1 text-xs text-gray-400">
+                                {getMemberRoleLabel(user.eventRole || "MEMBER")}
+                              </p>
+                            </div>
+                            <Button
+                              size="sm"
+                              onClick={() => handleAddMember(team.id, user.id, user.eventRole || "MEMBER")}
+                              disabled={isAddingMember}
+                            >
+                              {t.applications.add}
+                            </Button>
+                          </div>
+                        ))}
                       {getAvailableUsers(team).length === 0 && (
                         <p className="text-sm text-gray-500 text-center py-2">
                           {searchQuery ? t.applications.usersNotFound : t.applications.allUsersAdded}
@@ -486,66 +513,98 @@ export default function EventTeamsPage({ params }: { params: Promise<{ eventId: 
                   <p className="text-sm text-gray-500">{t.teams.noMembers}</p>
                 ) : (
                   <div className="space-y-3">
-                    {team.members.filter((member) => member.role === "EXPERT").map((member) => (
-                      <div
-                        key={member.id}
-                        className="flex flex-col gap-2 rounded border border-amber-200 bg-amber-50 p-3 sm:flex-row sm:items-center sm:justify-between"
-                      >
-                        <div>
-                          <p className="font-medium">
-                            <Link
-                              href={`/admin/users/${member.user.id}/profile`}
-                              className="text-[#92400E] hover:underline"
+                    {team.members
+                      .filter((member) => member.role === "EXPERT")
+                      .map((member) => (
+                        <div
+                          key={member.id}
+                          className="flex flex-col gap-2 rounded border border-amber-200 bg-amber-50 p-3 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div>
+                            <p className="font-medium">
+                              <Link
+                                href={`/admin/users/${member.user.id}/profile`}
+                                className="text-[#92400E] hover:underline"
+                              >
+                                {member.user.lastName} {member.user.firstName}
+                              </Link>
+                            </p>
+                            <p className="text-sm text-amber-800">{member.user.email}</p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="rounded bg-amber-200 px-2 py-1 text-xs font-medium text-amber-900">
+                              {getMemberRoleLabel(member.role)}
+                            </span>
+                            <select
+                              className="max-w-40 rounded border p-1 text-sm"
+                              value=""
+                              onChange={(e) => void replaceMember(team.id, member.id, e.target.value)}
                             >
-                              {member.user.lastName} {member.user.firstName}
-                            </Link>
-                          </p>
-                          <p className="text-sm text-amber-800">{member.user.email}</p>
+                              <option value="">{locale === "ru" ? "Заменить…" : "Replace…"}</option>
+                              {users
+                                .filter(
+                                  (u) =>
+                                    u.eventRole === member.role &&
+                                    !teams.some((t) => t.members.some((m) => m.user.id === u.id)),
+                                )
+                                .map((u) => (
+                                  <option key={u.id} value={u.id}>
+                                    {u.lastName} {u.firstName} {u.middleName}
+                                  </option>
+                                ))}
+                            </select>
+                            <Button variant="ghost" size="sm" onClick={() => handleRemoveMember(team.id, member.id)}>
+                              {locale === "ru" ? "Исключить" : "Remove"}
+                            </Button>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <span className="rounded bg-amber-200 px-2 py-1 text-xs font-medium text-amber-900">
-                            {getMemberRoleLabel(member.role)}
-                          </span>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleRemoveMember(team.id, member.id)}
-                          >
-                            <X className="h-4 w-4 text-amber-700 hover:text-red-500" />
-                          </Button>
-                        </div>
-                      </div>
-                    ))}
-                    {team.members.filter((member) => member.role !== "EXPERT").map((member) => (
-                      <div
-                        key={member.id}
-                        className="flex flex-col gap-2 rounded bg-gray-50 p-2 sm:flex-row sm:items-center sm:justify-between"
-                      >
-                        <div>
-                          <p className="font-medium">
-                            <Link
-                              href={`/admin/users/${member.user.id}/profile`}
-                              className="text-[#C41E3A] hover:underline"
+                      ))}
+                    {team.members
+                      .filter((member) => member.role !== "EXPERT")
+                      .map((member) => (
+                        <div
+                          key={member.id}
+                          className="flex flex-col gap-2 rounded bg-gray-50 p-2 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div>
+                            <p className="font-medium">
+                              <Link
+                                href={`/admin/users/${member.user.id}/profile`}
+                                className="text-[#C41E3A] hover:underline"
+                              >
+                                {member.user.lastName} {member.user.firstName}
+                              </Link>
+                            </p>
+                            <p className="text-sm text-gray-500">{member.user.email}</p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs bg-red-100 text-red-700 px-2 py-1 rounded">
+                              {getMemberRoleLabel(member.role)}
+                            </span>
+                            <select
+                              className="max-w-40 rounded border p-1 text-sm"
+                              value=""
+                              onChange={(e) => void replaceMember(team.id, member.id, e.target.value)}
                             >
-                              {member.user.lastName} {member.user.firstName}
-                            </Link>
-                          </p>
-                          <p className="text-sm text-gray-500">{member.user.email}</p>
+                              <option value="">{locale === "ru" ? "Заменить…" : "Replace…"}</option>
+                              {users
+                                .filter(
+                                  (u) =>
+                                    u.eventRole === member.role &&
+                                    !teams.some((t) => t.members.some((m) => m.user.id === u.id)),
+                                )
+                                .map((u) => (
+                                  <option key={u.id} value={u.id}>
+                                    {u.lastName} {u.firstName} {u.middleName}
+                                  </option>
+                                ))}
+                            </select>
+                            <Button variant="ghost" size="sm" onClick={() => handleRemoveMember(team.id, member.id)}>
+                              {locale === "ru" ? "Исключить" : "Remove"}
+                            </Button>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs bg-red-100 text-red-700 px-2 py-1 rounded">
-                            {getMemberRoleLabel(member.role)}
-                          </span>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleRemoveMember(team.id, member.id)}
-                          >
-                            <X className="h-4 w-4 text-gray-400 hover:text-red-500" />
-                          </Button>
-                        </div>
-                      </div>
-                    ))}
+                      ))}
                   </div>
                 )}
               </CardContent>

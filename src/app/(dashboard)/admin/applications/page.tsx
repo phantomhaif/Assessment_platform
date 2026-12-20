@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useRef, useState, useEffect } from "react"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Check, X, Clock, UserPlus, Search } from "lucide-react"
 import { useI18n } from "@/lib/i18n/context"
 import { getLocalizedEventName } from "@/lib/events"
+import { ImportApplications } from "@/components/import-applications"
 import { EventSelector } from "@/components/ui/event-selector"
 
 interface Application {
@@ -20,6 +21,7 @@ interface Application {
   createdAt: string
   user: {
     id: string
+    middleName?: string
     firstName: string
     lastName: string
     email: string
@@ -38,6 +40,7 @@ interface User {
 export default function AdminApplicationsPage() {
   const [events, setEvents] = useState<any[]>([])
   const [selectedEventId, setSelectedEventId] = useState("")
+  const activeEvent = useRef("")
   const [applications, setApplications] = useState<Application[]>([])
   const [users, setUsers] = useState<User[]>([])
   const [isLoading, setIsLoading] = useState(false)
@@ -91,13 +94,14 @@ export default function AdminApplicationsPage() {
       const response = await fetch(`/api/events/${selectedEventId}/applications`)
       if (response.ok) {
         const data = await response.json()
+        if (activeEvent.current !== selectedEventId) return
         const nextApplications = Array.isArray(data) ? data : []
         setApplications(nextApplications)
         setRoleSelections(
           nextApplications.reduce<Record<string, "PARTICIPANT" | "EXPERT">>((acc, application) => {
-            acc[application.id] = (application.approvedRole ?? application.requestedRole ?? "PARTICIPANT")
+            acc[application.id] = application.approvedRole ?? application.requestedRole ?? "PARTICIPANT"
             return acc
-          }, {})
+          }, {}),
         )
       }
     } catch (error) {
@@ -122,7 +126,7 @@ export default function AdminApplicationsPage() {
 
       if (response.ok) {
         fetchApplications()
-      }
+      } else alert((await response.json()).error)
     } catch (error) {
       console.error("Error updating application:", error)
     } finally {
@@ -167,19 +171,107 @@ export default function AdminApplicationsPage() {
     return t.roles.participant
   }
 
-  const filteredApplications = applications.filter(a => {
+  const ru = locale === "ru"
+  const [query, setQuery] = useState("")
+  const [org, setOrg] = useState("")
+  const [checked, setChecked] = useState<string[]>([])
+  const filteredApplications = applications.filter((a) => {
+    if (org && a.user.organization !== org) return false
+    const text = [a.user.lastName, a.user.firstName, a.user.middleName, a.user.email, a.user.organization]
+      .join(" ")
+      .toLowerCase()
+    if (
+      !query
+        .trim()
+        .toLowerCase()
+        .split(/\s+/)
+        .every((word) => text.includes(word))
+    )
+      return false
     if (statusFilter && a.status !== statusFilter) return false
     const role = a.approvedRole ?? a.requestedRole
     if (roleFilter && role !== roleFilter) return false
     return true
   })
 
-  const pendingCount = applications.filter(a => a.status === "PENDING").length
-  const approvedCount = applications.filter(a => a.status === "APPROVED").length
+  const pending = filteredApplications.filter((a) => a.status === "PENDING").map((a) => a.id)
+  const selected = pending.filter((id) => checked.includes(id))
+  const actions = (app: Application) =>
+    app.status === "PENDING" ? (
+      <input
+        type="checkbox"
+        className="mr-3 size-4"
+        aria-label={app.user.email}
+        checked={selected.includes(app.id)}
+        onChange={(e) => setChecked(e.target.checked ? [...selected, app.id] : selected.filter((id) => id !== app.id))}
+      />
+    ) : (
+      <div className="flex flex-wrap gap-2 text-sm">
+        <button
+          className="underline"
+          disabled={!!processingId}
+          onClick={() => {
+            if (
+              confirm(
+                ru
+                  ? "Вернуть на рассмотрение? Место в команде освободится."
+                  : "Return to pending and free the team slot?",
+              )
+            )
+              void handleUpdateStatus(app.id, "PENDING")
+          }}
+        >
+          {ru ? "На рассмотрение" : "Reopen"}
+        </button>
+        {app.status === "APPROVED" && (
+          <button
+            className="underline"
+            disabled={!!processingId}
+            onClick={() => {
+              if (confirm(ru ? "Отозвать заявку и освободить место в команде?" : "Withdraw and free the team slot?"))
+                void handleUpdateStatus(app.id, "WITHDRAWN")
+            }}
+          >
+            {ru ? "Отозвать" : "Withdraw"}
+          </button>
+        )}
+      </div>
+    )
 
-  const filteredUsers = users.filter(u => {
-    const appliedUserIds = applications.map(a => a.user.id)
-    const matchesSearch = searchQuery === "" ||
+  async function bulk(status: "APPROVED" | "REJECTED") {
+    if (
+      !selected.length ||
+      !confirm(
+        (status === "APPROVED" ? (ru ? "Принять" : "Approve") : ru ? "Отклонить" : "Reject") +
+          " · " +
+          selected.length +
+          "?",
+      )
+    )
+      return
+    setProcessingId("bulk")
+    try {
+      const res = await fetch(`/api/events/${selectedEventId}/applications`, {
+        method: "PATCH",
+        body: JSON.stringify({ applicationIds: selected, status, roles: roleSelections }),
+      })
+      if (!res.ok) throw Error((await res.json()).error)
+      setChecked([])
+      await fetchApplications()
+    } catch (error) {
+      alert(String(error))
+    } finally {
+      setProcessingId(null)
+    }
+  }
+
+  const pendingCount = applications.filter((a) => a.status === "PENDING").length
+  const approvedCount = applications.filter((a) => a.status === "APPROVED").length
+
+  const filteredUsers = users.filter((u) => {
+    const appliedUserIds = applications.map((a) => a.user.id)
+    const matchesSearch =
+      searchQuery === "" ||
       u.firstName.toLowerCase().includes(searchQuery.toLowerCase()) ||
       u.lastName.toLowerCase().includes(searchQuery.toLowerCase()) ||
       u.email.toLowerCase().includes(searchQuery.toLowerCase())
@@ -202,7 +294,14 @@ export default function AdminApplicationsPage() {
               <EventSelector
                 events={events}
                 value={selectedEventId}
-                onChange={setSelectedEventId}
+                onChange={(id) => {
+                  activeEvent.current = id
+                  setApplications([])
+                  setSelectedEventId(id)
+                  setOrg("")
+                  setChecked([])
+                  setQuery("")
+                }}
                 locale={locale}
                 label={t.nav.events}
                 placeholder={t.applications.selectEvent}
@@ -235,9 +334,7 @@ export default function AdminApplicationsPage() {
                 />
               </div>
               <div className="flex items-center gap-3">
-                <label className="text-sm font-medium text-gray-700">
-                  {locale === "ru" ? "Роль" : "Role"}
-                </label>
+                <label className="text-sm font-medium text-gray-700">{locale === "ru" ? "Роль" : "Role"}</label>
                 <select
                   value={manualRole}
                   onChange={(e) => setManualRole(e.target.value as "PARTICIPANT" | "EXPERT")}
@@ -257,10 +354,8 @@ export default function AdminApplicationsPage() {
                       <p className="font-medium">
                         {user.lastName} {user.firstName}
                       </p>
-                        <p className="text-sm text-gray-500">{user.email}</p>
-                        {user.organization && (
-                          <p className="text-xs text-gray-400">{user.organization}</p>
-                        )}
+                      <p className="text-sm text-gray-500">{user.email}</p>
+                      {user.organization && <p className="text-xs text-gray-400">{user.organization}</p>}
                     </div>
                     <Button size="sm" onClick={() => handleAddParticipant(user.id)}>
                       {t.applications.add}
@@ -280,9 +375,7 @@ export default function AdminApplicationsPage() {
 
       {!selectedEventId ? (
         <Card>
-          <CardContent className="p-12 text-center text-gray-500">
-            {t.applications.selectEventToView}
-          </CardContent>
+          <CardContent className="p-12 text-center text-gray-500">{t.applications.selectEventToView}</CardContent>
         </Card>
       ) : isLoading ? (
         <div className="flex items-center justify-center h-64">
@@ -313,6 +406,43 @@ export default function AdminApplicationsPage() {
 
           <Card>
             <CardContent className="p-4">
+              <ImportApplications key={selectedEventId} eventId={selectedEventId} refresh={fetchApplications} />
+              <div className="grid gap-3 mb-3 sm:grid-cols-2">
+                <input
+                  className="h-10 rounded border px-3"
+                  placeholder={ru ? "ФИО или email" : "Name or email"}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+                <select className="h-10 rounded border px-3" value={org} onChange={(e) => setOrg(e.target.value)}>
+                  <option value="">{ru ? "Все организации" : "All organizations"}</option>
+                  {[...new Set(applications.map((a) => a.user.organization))]
+                    .sort()
+                    .map((x) => x && <option key={x}>{x}</option>)}
+                </select>
+              </div>
+              <div className="mb-4 flex flex-wrap items-center gap-3 text-sm">
+                <label>
+                  <input
+                    type="checkbox"
+                    disabled={!pending.length}
+                    checked={!!pending.length && selected.length === pending.length}
+                    onChange={(e) => setChecked(e.target.checked ? pending : [])}
+                  />{" "}
+                  {ru ? "Выбрать все на рассмотрении" : "Select all pending"} ({selected.length}/{pending.length})
+                </label>
+                {(["APPROVED", "REJECTED"] as const).map((value) => (
+                  <Button
+                    key={value}
+                    size="sm"
+                    disabled={!selected.length || !!processingId}
+                    variant={value === "APPROVED" ? "default" : "outline"}
+                    onClick={() => bulk(value)}
+                  >
+                    {value === "APPROVED" ? (ru ? "Принять" : "Approve") : ru ? "Отклонить" : "Reject"}
+                  </Button>
+                ))}
+              </div>
               <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
                 <div className="flex-1">
                   <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -331,9 +461,7 @@ export default function AdminApplicationsPage() {
                   </select>
                 </div>
                 <div className="flex-1">
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    {t.applications.filterByRole}
-                  </label>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">{t.applications.filterByRole}</label>
                   <select
                     value={roleFilter}
                     onChange={(e) => setRoleFilter(e.target.value)}
@@ -363,6 +491,7 @@ export default function AdminApplicationsPage() {
                     const badge = getStatusBadge(app.status)
                     return (
                       <div key={app.id} className="space-y-3 rounded-xl border border-gray-200 p-4">
+                        {actions(app)}
                         <div>
                           <Link
                             href={`/admin/users/${app.user.id}/profile`}
@@ -374,22 +503,34 @@ export default function AdminApplicationsPage() {
                         </div>
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                           <div>
-                            <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">{t.common.organization}</p>
+                            <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">
+                              {t.common.organization}
+                            </p>
                             <p className="mt-1 break-words text-sm text-gray-600">{app.user.organization || "—"}</p>
                           </div>
                           <div>
-                            <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">{t.applications.submissionDate}</p>
-                            <p className="mt-1 text-sm text-gray-600">{new Date(app.createdAt).toLocaleDateString(locale === "ru" ? "ru-RU" : "en-US")}</p>
+                            <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">
+                              {t.applications.submissionDate}
+                            </p>
+                            <p className="mt-1 text-sm text-gray-600">
+                              {new Date(app.createdAt).toLocaleDateString(locale === "ru" ? "ru-RU" : "en-US")}
+                            </p>
                           </div>
                           <div>
-                            <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">{locale === "ru" ? "Роль" : "Role"}</p>
+                            <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">
+                              {locale === "ru" ? "Роль" : "Role"}
+                            </p>
                             <p className="mt-1 text-sm text-gray-600">
                               {getRoleLabel(app.requestedRole)}
-                              {app.approvedRole && app.approvedRole !== app.requestedRole ? ` → ${getRoleLabel(app.approvedRole)}` : ""}
+                              {app.approvedRole && app.approvedRole !== app.requestedRole
+                                ? ` → ${getRoleLabel(app.approvedRole)}`
+                                : ""}
                             </p>
                           </div>
                         </div>
-                        <span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium ${badge.className}`}>
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium ${badge.className}`}
+                        >
                           <badge.icon className="h-3 w-3" />
                           {badge.label}
                         </span>
@@ -409,23 +550,23 @@ export default function AdminApplicationsPage() {
                               <option value="EXPERT">{t.roles.expert}</option>
                             </select>
                             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                            <Button
-                              size="sm"
-                              onClick={() => handleUpdateStatus(app.id, "APPROVED")}
-                              disabled={processingId === app.id}
-                            >
-                              <Check className="mr-1 h-4 w-4" />
-                              {t.applications.approve}
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => handleUpdateStatus(app.id, "REJECTED")}
-                              disabled={processingId === app.id}
-                            >
-                              <X className="mr-1 h-4 w-4" />
-                              {t.applications.reject}
-                            </Button>
+                              <Button
+                                size="sm"
+                                onClick={() => handleUpdateStatus(app.id, "APPROVED")}
+                                disabled={processingId === app.id}
+                              >
+                                <Check className="mr-1 h-4 w-4" />
+                                {t.applications.approve}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => handleUpdateStatus(app.id, "REJECTED")}
+                                disabled={processingId === app.id}
+                              >
+                                <X className="mr-1 h-4 w-4" />
+                                {t.applications.reject}
+                              </Button>
                             </div>
                           </div>
                         )}
@@ -436,108 +577,107 @@ export default function AdminApplicationsPage() {
               </CardContent>
               <CardContent className="hidden p-0 md:block">
                 <div className="overflow-x-auto">
-                <table className="w-full min-w-[860px]">
-                  <thead className="bg-gray-50 border-b">
-                    <tr>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                        {t.applications.participant}
-                      </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                        {t.common.organization}
-                      </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                        {t.applications.submissionDate}
-                      </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                        {locale === "ru" ? "Роль" : "Role"}
-                      </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                        {t.common.status}
-                      </th>
-                      <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">
-                        {t.common.actions}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-200">
-                    {filteredApplications.map((app) => {
-                      const badge = getStatusBadge(app.status)
-                      return (
-                        <tr key={app.id} className="hover:bg-gray-50">
-                          <td className="px-6 py-4">
-                            <div>
-                              <Link
-                                href={`/admin/users/${app.user.id}/profile`}
-                                className="font-medium text-[#C41E3A] hover:underline"
+                  <table className="w-full min-w-[860px]">
+                    <thead className="bg-gray-50 border-b">
+                      <tr>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
+                          {t.applications.participant}
+                        </th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
+                          {t.common.organization}
+                        </th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
+                          {t.applications.submissionDate}
+                        </th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
+                          {locale === "ru" ? "Роль" : "Role"}
+                        </th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
+                          {t.common.status}
+                        </th>
+                        <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">
+                          {t.common.actions}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-200">
+                      {filteredApplications.map((app) => {
+                        const badge = getStatusBadge(app.status)
+                        return (
+                          <tr key={app.id} className="hover:bg-gray-50">
+                            <td className="px-6 py-4">
+                              {actions(app)}
+                              <div>
+                                <Link
+                                  href={`/admin/users/${app.user.id}/profile`}
+                                  className="font-medium text-[#C41E3A] hover:underline"
+                                >
+                                  {app.user.lastName} {app.user.firstName}
+                                </Link>
+                                <p className="text-sm text-gray-500">{app.user.email}</p>
+                              </div>
+                            </td>
+                            <td className="px-6 py-4 text-sm text-gray-500">{app.user.organization || "—"}</td>
+                            <td className="px-6 py-4 text-sm text-gray-500">
+                              {new Date(app.createdAt).toLocaleDateString(locale === "ru" ? "ru-RU" : "en-US")}
+                            </td>
+                            <td className="px-6 py-4 text-sm text-gray-500">
+                              <div>{getRoleLabel(app.requestedRole)}</div>
+                              {app.approvedRole && app.approvedRole !== app.requestedRole && (
+                                <div className="text-xs text-gray-400">→ {getRoleLabel(app.approvedRole)}</div>
+                              )}
+                            </td>
+                            <td className="px-6 py-4">
+                              <span
+                                className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium ${badge.className}`}
                               >
-                                {app.user.lastName} {app.user.firstName}
-                              </Link>
-                              <p className="text-sm text-gray-500">{app.user.email}</p>
-                            </div>
-                          </td>
-                          <td className="px-6 py-4 text-sm text-gray-500">
-                            {app.user.organization || "—"}
-                          </td>
-                          <td className="px-6 py-4 text-sm text-gray-500">
-                            {new Date(app.createdAt).toLocaleDateString(locale === "ru" ? "ru-RU" : "en-US")}
-                          </td>
-                          <td className="px-6 py-4 text-sm text-gray-500">
-                            <div>{getRoleLabel(app.requestedRole)}</div>
-                            {app.approvedRole && app.approvedRole !== app.requestedRole && (
-                              <div className="text-xs text-gray-400">
-                                → {getRoleLabel(app.approvedRole)}
-                              </div>
-                            )}
-                          </td>
-                          <td className="px-6 py-4">
-                            <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium ${badge.className}`}>
-                              <badge.icon className="h-3 w-3" />
-                              {badge.label}
-                            </span>
-                          </td>
-                          <td className="px-6 py-4 text-right">
-                            {app.status === "PENDING" && (
-                              <div className="flex flex-col items-end gap-2">
-                                <select
-                                  value={roleSelections[app.id] || app.requestedRole || "PARTICIPANT"}
-                                  onChange={(e) =>
-                                    setRoleSelections((prev) => ({
-                                      ...prev,
-                                      [app.id]: e.target.value as "PARTICIPANT" | "EXPERT",
-                                    }))
-                                  }
-                                  className="h-10 min-w-[9rem] rounded-md border border-gray-300 bg-white px-3 py-2 text-sm leading-tight focus:outline-none focus:ring-2 focus:ring-red-500"
-                                >
-                                  <option value="PARTICIPANT">{t.roles.participant}</option>
-                                  <option value="EXPERT">{t.roles.expert}</option>
-                                </select>
-                                <div className="flex justify-end gap-2">
-                                <Button
-                                  size="sm"
-                                  onClick={() => handleUpdateStatus(app.id, "APPROVED")}
-                                  disabled={processingId === app.id}
-                                >
-                                  <Check className="h-4 w-4 mr-1" />
-                                  {t.applications.approve}
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => handleUpdateStatus(app.id, "REJECTED")}
-                                  disabled={processingId === app.id}
-                                >
-                                  <X className="h-4 w-4 mr-1" />
-                                  {t.applications.reject}
-                                </Button>
+                                <badge.icon className="h-3 w-3" />
+                                {badge.label}
+                              </span>
+                            </td>
+                            <td className="px-6 py-4 text-right">
+                              {app.status === "PENDING" && (
+                                <div className="flex flex-col items-end gap-2">
+                                  <select
+                                    value={roleSelections[app.id] || app.requestedRole || "PARTICIPANT"}
+                                    onChange={(e) =>
+                                      setRoleSelections((prev) => ({
+                                        ...prev,
+                                        [app.id]: e.target.value as "PARTICIPANT" | "EXPERT",
+                                      }))
+                                    }
+                                    className="h-10 min-w-[9rem] rounded-md border border-gray-300 bg-white px-3 py-2 text-sm leading-tight focus:outline-none focus:ring-2 focus:ring-red-500"
+                                  >
+                                    <option value="PARTICIPANT">{t.roles.participant}</option>
+                                    <option value="EXPERT">{t.roles.expert}</option>
+                                  </select>
+                                  <div className="flex justify-end gap-2">
+                                    <Button
+                                      size="sm"
+                                      onClick={() => handleUpdateStatus(app.id, "APPROVED")}
+                                      disabled={processingId === app.id}
+                                    >
+                                      <Check className="h-4 w-4 mr-1" />
+                                      {t.applications.approve}
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() => handleUpdateStatus(app.id, "REJECTED")}
+                                      disabled={processingId === app.id}
+                                    >
+                                      <X className="h-4 w-4 mr-1" />
+                                      {t.applications.reject}
+                                    </Button>
+                                  </div>
                                 </div>
-                              </div>
-                            )}
-                          </td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
+                              )}
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
                 </div>
               </CardContent>
             </Card>

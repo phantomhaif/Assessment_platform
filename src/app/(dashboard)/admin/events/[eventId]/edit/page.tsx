@@ -9,6 +9,9 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { OrganizerManager } from "@/components/forms/organizer-manager"
+import { competencyKey } from "@/lib/events"
+import { instant, localInput } from "@/lib/event-time"
+import { ModuleSchedule } from "@/components/module-schedule"
 import { useI18n } from "@/lib/i18n/context"
 
 type EventFormData = {
@@ -20,6 +23,8 @@ type EventFormData = {
   competencyEn: string
   eventFormat: "ONLINE" | "OFFLINE"
   location: string
+  timeZone: string
+  autoRegistration: boolean
   registrationStart: string
   registrationEnd: string
   eventStart: string
@@ -39,6 +44,8 @@ const EMPTY_FORM: EventFormData = {
   competencyEn: "",
   eventFormat: "OFFLINE",
   location: "",
+  timeZone: "UTC",
+  autoRegistration: false,
   registrationStart: "",
   registrationEnd: "",
   eventStart: "",
@@ -55,6 +62,20 @@ export default function EditEventPage({ params }: { params: Promise<{ eventId: s
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState("")
   const [backgroundError, setBackgroundError] = useState("")
+  const [skills, setSkills] = useState<EventFormData[]>([])
+  useEffect(() => {
+    fetch("/api/events")
+      .then((r) => r.json())
+      .then((rows: EventFormData[]) => {
+        setSkills(
+          rows.filter(
+            (item, index) =>
+              rows.findIndex((x) => competencyKey(x.competency) === competencyKey(item.competency)) === index,
+          ),
+        )
+      })
+      .catch(() => setSkills([]))
+  }, [])
   const [formData, setFormData] = useState<EventFormData>(EMPTY_FORM)
   const [passportBackgrounds, setPassportBackgrounds] = useState({
     ru: "",
@@ -81,10 +102,12 @@ export default function EditEventPage({ params }: { params: Promise<{ eventId: s
           competencyEn: event.competencyEn || "",
           eventFormat: event.eventFormat || "OFFLINE",
           location: event.location || "",
-          registrationStart: formatDateForInput(event.registrationStart),
-          registrationEnd: formatDateForInput(event.registrationEnd),
-          eventStart: formatDateForInput(event.eventStart),
-          eventEnd: formatDateForInput(event.eventEnd),
+          timeZone: event.timeZone,
+          autoRegistration: event.autoRegistration,
+          registrationStart: localInput(event.registrationStart, event.timeZone),
+          registrationEnd: localInput(event.registrationEnd, event.timeZone),
+          eventStart: localInput(event.eventStart, event.timeZone),
+          eventEnd: localInput(event.eventEnd, event.timeZone),
           maxTeamSize: event.maxTeamSize,
           minTeamSize: event.minTeamSize,
         })
@@ -102,11 +125,6 @@ export default function EditEventPage({ params }: { params: Promise<{ eventId: s
 
     void fetchEvent()
   }, [eventId, t.eventForm.saveError])
-
-  const formatDateForInput = (dateString: string) => {
-    const date = new Date(dateString)
-    return date.toISOString().slice(0, 16)
-  }
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value, type } = e.target
@@ -194,10 +212,10 @@ export default function EditEventPage({ params }: { params: Promise<{ eventId: s
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...formData,
-          registrationStart: new Date(formData.registrationStart).toISOString(),
-          registrationEnd: new Date(formData.registrationEnd).toISOString(),
-          eventStart: new Date(formData.eventStart).toISOString(),
-          eventEnd: new Date(formData.eventEnd).toISOString(),
+          registrationStart: instant(formData.registrationStart, formData.timeZone),
+          registrationEnd: instant(formData.registrationEnd, formData.timeZone),
+          eventStart: instant(formData.eventStart, formData.timeZone),
+          eventEnd: instant(formData.eventEnd, formData.timeZone),
         }),
       })
 
@@ -235,11 +253,10 @@ export default function EditEventPage({ params }: { params: Promise<{ eventId: s
       </div>
 
       {error && (
-        <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          {error}
-        </div>
+        <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>
       )}
 
+      <ModuleSchedule eventId={eventId} />
       <form onSubmit={handleSubmit}>
         <Card>
           <CardHeader>
@@ -259,6 +276,25 @@ export default function EditEventPage({ params }: { params: Promise<{ eventId: s
               value={formData.nameEn}
               onChange={handleChange}
             />
+            <label className="block text-sm">
+              {locale === "ru" ? "Объединить в рейтинге с компетенцией" : "Group in rankings with competency"}
+              <select
+                className="mt-1 block w-full rounded border p-2"
+                value=""
+                onChange={(e) => {
+                  const item = skills.find((x) => x.competency === e.target.value)
+                  if (item)
+                    setFormData({ ...formData, competency: item.competency, competencyEn: item.competencyEn || "" })
+                }}
+              >
+                <option value="">
+                  {locale === "ru" ? "Выберите правильное название и сохраните" : "Choose the correct name and save"}
+                </option>
+                {skills.map((item) => (
+                  <option key={item.competency}>{item.competency}</option>
+                ))}
+              </select>
+            </label>
             <Input
               label={`${t.events.competency} *`}
               name="competency"
@@ -273,9 +309,7 @@ export default function EditEventPage({ params }: { params: Promise<{ eventId: s
               onChange={handleChange}
             />
             <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700">
-                {t.common.description}
-              </label>
+              <label className="mb-1 block text-sm font-medium text-gray-700">{t.common.description}</label>
               <textarea
                 name="description"
                 value={formData.description}
@@ -317,10 +351,12 @@ export default function EditEventPage({ params }: { params: Promise<{ eventId: s
             )}
 
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              {([
-                { key: "ru", label: "RU" },
-                { key: "en", label: "EN" },
-              ] as const).map((item) => {
+              {(
+                [
+                  { key: "ru", label: "RU" },
+                  { key: "en", label: "EN" },
+                ] as const
+              ).map((item) => {
                 const imageUrl = passportBackgrounds[item.key]
                 const isUploading = uploadingBackgroundLocale === item.key
                 const isRemoving = removingBackgroundLocale === item.key
@@ -333,11 +369,7 @@ export default function EditEventPage({ params }: { params: Promise<{ eventId: s
                           {locale === "ru" ? `Фон ${item.label}` : `${item.label} background`}
                         </p>
                         <p className="text-xs text-gray-500">
-                          {item.key === "en"
-                            ? locale === "ru"
-                              ? "Необязательно"
-                              : "Optional"
-                            : "PNG, JPG, WebP"}
+                          {item.key === "en" ? (locale === "ru" ? "Необязательно" : "Optional") : "PNG, JPG, WebP"}
                         </p>
                       </div>
                       {imageUrl && (
@@ -440,6 +472,29 @@ export default function EditEventPage({ params }: { params: Promise<{ eventId: s
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <label className="block">
+                {locale === "ru" ? "Часовой пояс" : "Time zone"}
+                <select
+                  className="block w-full border rounded p-2"
+                  name="timeZone"
+                  value={formData.timeZone}
+                  onChange={handleChange}
+                >
+                  {["UTC", ...Intl.supportedValuesOf("timeZone")].map((zone) => (
+                    <option key={zone}>{zone}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={formData.autoRegistration}
+                  onChange={(e) => setFormData({ ...formData, autoRegistration: e.target.checked })}
+                />
+                {locale === "ru"
+                  ? "Открывать и закрывать регистрацию по расписанию"
+                  : "Open and close registration automatically"}
+              </label>
               <Input
                 label={t.events.registrationStart}
                 name="registrationStart"

@@ -1,17 +1,20 @@
+import { cleanCompetency } from "@/lib/events"
 import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { z } from "zod"
 import { EventStatus } from "@prisma/client"
-import { isAdmin } from "@/lib/authz"
+import { syncRegistration, cloneConfiguration, audit } from "@/lib/event-management"
+import { scheduledStage } from "@/lib/event-time"
+import { canManageEvent, isAdmin } from "@/lib/authz"
 
 const createEventSchema = z.object({
   name: z.string().min(1, "Название обязательно"),
   nameEn: z.string().optional(),
   description: z.string().optional(),
   descriptionEn: z.string().optional(),
-  competency: z.string().min(1, "Компетенция обязательна"),
-  competencyEn: z.string().optional(),
+  competency: z.string().transform(cleanCompetency).pipe(z.string().min(1, "Компетенция обязательна")),
+  competencyEn: z.string().transform(cleanCompetency).optional(),
   eventFormat: z.enum(["ONLINE", "OFFLINE"]).default("OFFLINE"),
   location: z.string().optional(),
   registrationStart: z.string(),
@@ -20,12 +23,26 @@ const createEventSchema = z.object({
   eventEnd: z.string(),
   maxTeamSize: z.number().int().positive().default(4),
   minTeamSize: z.number().int().positive().default(1),
+  timeZone: z
+    .string()
+    .refine((zone) => {
+      try {
+        new Intl.DateTimeFormat("en", { timeZone: zone })
+        return true
+      } catch {
+        return false
+      }
+    })
+    .default("UTC"),
+  autoRegistration: z.boolean().default(false),
+  copyFrom: z.string().optional(),
   organizerIds: z.array(z.string()).optional(),
 })
 
 export async function GET() {
   try {
     const session = await auth()
+    await syncRegistration()
     const role = session?.user?.role
     const userId = session?.user?.id
 
@@ -63,6 +80,8 @@ export async function GET() {
               applications: {
                 where: { userId: session.user.id },
                 select: {
+                  id: true,
+                  createdAt: true,
                   status: true,
                   requestedRole: true,
                   approvedRole: true,
@@ -91,10 +110,10 @@ export async function GET() {
       events.map((event) => ({
         ...event,
         currentApplication: Array.isArray((event as { applications?: unknown[] }).applications)
-          ? (event as { applications?: unknown[] }).applications?.[0] ?? null
+          ? ((event as { applications?: unknown[] }).applications?.[0] ?? null)
           : null,
         applications: undefined,
-      }))
+      })),
     )
   } catch (error) {
     console.error("Error fetching events:", error)
@@ -127,28 +146,48 @@ export async function POST(req: NextRequest) {
       organizerIds.add(session.user.id)
     }
 
-    const event = await prisma.event.create({
-      data: {
-        name: validatedData.name,
-        nameEn: validatedData.nameEn || null,
-        description: validatedData.description,
-        descriptionEn: validatedData.descriptionEn || null,
-        competency: validatedData.competency,
-        competencyEn: validatedData.competencyEn || null,
-        eventFormat: validatedData.eventFormat,
-        location: validatedData.location || null,
-        registrationStart: new Date(validatedData.registrationStart),
-        registrationEnd: new Date(validatedData.registrationEnd),
-        eventStart: new Date(validatedData.eventStart),
-        eventEnd: new Date(validatedData.eventEnd),
-        maxTeamSize: validatedData.maxTeamSize,
-        minTeamSize: validatedData.minTeamSize,
-        ...(organizerIds.size > 0
-          ? { organizers: { connect: [...organizerIds].map((id) => ({ id })) } }
-          : {}),
-      },
-    })
+    const { timeZone, autoRegistration, copyFrom } = validatedData
+    if (copyFrom && !(await canManageEvent(session, copyFrom)))
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    const start = new Date(validatedData.registrationStart)
+    const end = new Date(validatedData.registrationEnd)
+    if (
+      !(start < end && new Date(validatedData.eventStart) <= new Date(validatedData.eventEnd)) ||
+      validatedData.minTeamSize > validatedData.maxTeamSize
+    )
+      return NextResponse.json({ error: "Проверьте даты и размер команды" }, { status: 400 })
+    const actor = session.user.id
+    const event = await prisma.$transaction(
+      async (tx) => {
+        const created = await tx.event.create({
+          data: {
+            timeZone,
+            autoRegistration,
+            status: autoRegistration ? scheduledStage(start, end) : "DRAFT",
+            name: validatedData.name,
+            nameEn: validatedData.nameEn || null,
+            description: validatedData.description,
+            descriptionEn: validatedData.descriptionEn || null,
+            competency: validatedData.competency,
+            competencyEn: validatedData.competencyEn || null,
+            eventFormat: validatedData.eventFormat,
+            location: validatedData.location || null,
+            registrationStart: new Date(validatedData.registrationStart),
+            registrationEnd: new Date(validatedData.registrationEnd),
+            eventStart: new Date(validatedData.eventStart),
+            eventEnd: new Date(validatedData.eventEnd),
+            maxTeamSize: validatedData.maxTeamSize,
+            minTeamSize: validatedData.minTeamSize,
+            ...(organizerIds.size > 0 ? { organizers: { connect: [...organizerIds].map((id) => ({ id })) } } : {}),
+          },
+        })
 
+        if (copyFrom) await cloneConfiguration(tx, copyFrom, created.id)
+        await audit(tx, created.id, actor, "create", { copyFrom, status: created.status })
+        return created
+      },
+      { timeout: 30000 },
+    )
     return NextResponse.json(event, { status: 201 })
   } catch (error) {
     if (error instanceof z.ZodError) {

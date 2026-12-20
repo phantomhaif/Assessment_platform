@@ -64,7 +64,7 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
 
       <div className="app-main">
         <Header onMenuClick={() => setIsMobileSidebarOpen(true)} />
-        <main className="page-content page-grid">
+        <main className="page-content page-grid pb-16">
           <div className="scan" />
           <div className="orb orb-a opacity-35" />
           <div className="orb orb-b opacity-25" />

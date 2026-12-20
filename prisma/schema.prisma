@@ -98,7 +98,21 @@ enum ProfileFieldType {
   DATE
 }
 
+model EventAudit {
+  id        String   @id @default(cuid())
+  eventId   String
+  actorId   String
+  action    String
+  details   Json
+  createdAt DateTime @default(now())
+
+  @@index([eventId, createdAt])
+  @@map("event_audit")
+}
+
 model Event {
+  timeZone String @default("UTC")
+  autoRegistration Boolean @default(false)
   id                            String            @id @default(cuid())
   name                          String
   nameEn                        String?
@@ -311,6 +325,8 @@ model AssessmentSchema {
 }
 
 model AssessmentModule {
+  opensAt DateTime?
+  dueAt DateTime?
   id          String           @id @default(cuid())
   schemaId    String
   code        String

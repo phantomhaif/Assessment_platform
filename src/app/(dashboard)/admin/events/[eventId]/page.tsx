@@ -4,7 +4,19 @@ import { useState, useEffect, use } from "react"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
-import { ArrowLeft, Edit, Upload, Users, Play, CheckCircle, Trophy, Download, Mail, FolderOpen, FileText } from "lucide-react"
+import {
+  ArrowLeft,
+  Edit,
+  Upload,
+  Users,
+  Play,
+  CheckCircle,
+  Trophy,
+  Download,
+  Mail,
+  FolderOpen,
+  FileText,
+} from "lucide-react"
 import { format } from "date-fns"
 import { ru, enUS } from "date-fns/locale"
 import { useI18n } from "@/lib/i18n/context"
@@ -34,6 +46,8 @@ interface Event {
   descriptionEn?: string | null
   competency: string
   competencyEn?: string | null
+  autoRegistration: boolean
+  timeZone: string
   status: string
   registrationStart: string
   registrationEnd: string
@@ -141,7 +155,7 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
       })
       if (response.ok) {
         fetchEvent()
-      }
+      } else alert((await response.json()).error)
     } catch (error) {
       console.error("Error updating status:", error)
     }
@@ -158,7 +172,7 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
       alert(
         locale === "ru"
           ? "Сначала завершите подготовку всех паспортов, а затем публикуйте результаты."
-          : "Finish preparing all passports before publishing results."
+          : "Finish preparing all passports before publishing results.",
       )
       return
     }
@@ -175,7 +189,7 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
             ? t.adminEvent.resultsPublishedAlert
             : locale === "ru"
               ? "Результаты опубликованы. Паспорта сохранены как черновики."
-              : "Results published. Passports remain unpublished."
+              : "Results published. Passports remain unpublished.",
         )
         fetchEvent()
       }
@@ -222,7 +236,7 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
         alert(
           locale === "ru"
             ? "Тестовый паспорт подготовлен в русском и английском вариантах. Проверьте его в разделе «Паспорта»."
-            : "The sample passport is ready in both languages. Review it in Passports."
+            : "The sample passport is ready in both languages. Review it in Passports.",
         )
       }
     } catch (error) {
@@ -248,16 +262,17 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
             ? {
                 ...prev,
                 passportPreparationStatus: "RUNNING",
-                passportPreparationTotal: typeof payload?.total === "number" ? payload.total : prev.passportPreparationTotal,
+                passportPreparationTotal:
+                  typeof payload?.total === "number" ? payload.total : prev.passportPreparationTotal,
                 passportPreparationCompleted: 0,
                 passportPreparationError: null,
               }
-            : prev
+            : prev,
         )
         alert(
           locale === "ru"
             ? "Паспорта для всех участников подготовлены последовательно и сохранены как черновики."
-            : "Passports for all participants were generated sequentially and saved as drafts."
+            : "Passports for all participants were generated sequentially and saved as drafts.",
         )
       }
     } catch (error) {
@@ -296,9 +311,7 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
   const preparationPercent =
     preparationTotal > 0 ? Math.min(100, Math.round((preparationCompleted / preparationTotal) * 100)) : 0
   const passportsReadyForPublish =
-    event.passportPreparationStatus === "COMPLETED" &&
-    preparationTotal > 0 &&
-    preparationCompleted >= preparationTotal
+    event.passportPreparationStatus === "COMPLETED" && preparationTotal > 0 && preparationCompleted >= preparationTotal
 
   return (
     <div className="space-y-4 sm:space-y-6">
@@ -348,10 +361,47 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
             <CardTitle className="text-lg">{t.adminEvent.statusLabel}</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-2xl font-bold text-red-600 mb-4">
-              {statusLabels[event.status] || event.status}
-            </p>
+            <p className="text-2xl font-bold text-red-600 mb-4">{statusLabels[event.status] || event.status}</p>
             <div className="space-y-2">
+              <a className="block text-center underline" href={`/${locale}/admin/events/new?copyFrom=${eventId}`}>
+                {locale === "ru" ? "Копировать мероприятие" : "Copy event"}
+              </a>
+              <p className="text-sm">
+                {event.timeZone} ·{" "}
+                {event.autoRegistration
+                  ? locale === "ru"
+                    ? "По расписанию"
+                    : "Automatic"
+                  : locale === "ru"
+                    ? "Ручной режим"
+                    : "Manual"}
+              </p>
+              {["REGISTRATION_OPEN", "REGISTRATION_CLOSED", "IN_PROGRESS", "SCORING"].includes(event.status) && (
+                <select
+                  className="w-full border rounded p-2"
+                  value=""
+                  onChange={(e) => {
+                    if (
+                      e.target.value &&
+                      confirm(
+                        locale === "ru"
+                          ? "Вернуться на выбранный этап в ручном режиме? Файлы и оценки сохранятся."
+                          : "Return in manual mode and retain scores and files?",
+                      )
+                    )
+                      void updateStatus(e.target.value)
+                  }}
+                >
+                  <option value="">{locale === "ru" ? "Вернуться на этап…" : "Return to stage…"}</option>
+                  {Object.keys(statusLabels)
+                    .slice(0, Object.keys(statusLabels).indexOf(event.status))
+                    .map((key) => (
+                      <option key={key} value={key}>
+                        {statusLabels[key]}
+                      </option>
+                    ))}
+                </select>
+              )}
               {event.status === "DRAFT" && (
                 <Button onClick={() => updateStatus("REGISTRATION_OPEN")} className="w-full">
                   <Play className="h-4 w-4 mr-2" />
@@ -388,7 +438,11 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
                         : "Publish skill passports together with results"}
                     </span>
                   </label>
-                  <Button onClick={publishResults} className="w-full" disabled={publishPassports && !passportsReadyForPublish}>
+                  <Button
+                    onClick={publishResults}
+                    className="w-full"
+                    disabled={publishPassports && !passportsReadyForPublish}
+                  >
                     <CheckCircle className="h-4 w-4 mr-2" />
                     {t.adminEvent.publishResults}
                   </Button>
@@ -443,7 +497,9 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
               </div>
               <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                 <span className="text-gray-500">{t.adminEvent.teamSize}</span>
-                <span className="font-medium">{event.minTeamSize}-{event.maxTeamSize}</span>
+                <span className="font-medium">
+                  {event.minTeamSize}-{event.maxTeamSize}
+                </span>
               </div>
             </div>
             <Link href={`/admin/events/${eventId}/teams`}>
@@ -488,7 +544,9 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
         <CardContent>
           {event.assessmentSchema ? (
             <div>
-              <p className="text-green-600 font-medium">{t.adminEvent.schemaLoaded} {event.assessmentSchema.name}</p>
+              <p className="text-green-600 font-medium">
+                {t.adminEvent.schemaLoaded} {event.assessmentSchema.name}
+              </p>
               <Link href={`/admin/events/${eventId}/schema`}>
                 <Button variant="outline" className="mt-2">
                   {t.adminEvent.changeSchema}
@@ -516,11 +574,19 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
               {locale === "ru" ? "Предпросмотр результатов" : "Results preview"}
             </CardTitle>
             <div className="flex flex-col gap-2 sm:flex-row">
-              <Button variant="outline" onClick={prepareSamplePassport} disabled={isPreparingSamplePassport || isGeneratingAllPassports}>
+              <Button
+                variant="outline"
+                onClick={prepareSamplePassport}
+                disabled={isPreparingSamplePassport || isGeneratingAllPassports}
+              >
                 <FileText className="h-4 w-4 mr-2" />
                 {locale === "ru" ? "Подготовить тестовый паспорт" : "Prepare sample passport"}
               </Button>
-              <Button variant="outline" onClick={generateAllPassports} disabled={isPreparingSamplePassport || isGeneratingAllPassports}>
+              <Button
+                variant="outline"
+                onClick={generateAllPassports}
+                disabled={isPreparingSamplePassport || isGeneratingAllPassports}
+              >
                 <Download className="h-4 w-4 mr-2" />
                 {locale === "ru" ? "Сгенерировать все паспорта" : "Generate all passports"}
               </Button>
@@ -576,7 +642,9 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
             )}
             {previewTeams.length === 0 ? (
               <p className="text-sm text-gray-500">
-                {locale === "ru" ? "Добавьте оценки, чтобы увидеть предварительный рейтинг." : "Add scores to see the preview ranking."}
+                {locale === "ru"
+                  ? "Добавьте оценки, чтобы увидеть предварительный рейтинг."
+                  : "Add scores to see the preview ranking."}
               </p>
             ) : (
               <div className="overflow-x-auto">
@@ -586,9 +654,7 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
                       <th className="px-4 py-3 text-left text-sm font-semibold text-gray-600">
                         {locale === "ru" ? "Место" : "Rank"}
                       </th>
-                      <th className="px-4 py-3 text-left text-sm font-semibold text-gray-600">
-                        {t.teams.title}
-                      </th>
+                      <th className="px-4 py-3 text-left text-sm font-semibold text-gray-600">{t.teams.title}</th>
                       <th className="px-4 py-3 text-left text-sm font-semibold text-gray-600">
                         {locale === "ru" ? "Участники" : "Members"}
                       </th>
@@ -643,12 +709,7 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
                 </thead>
                 <tbody>
                   {event.teams.map((team) => (
-                    <tr
-                      key={team.id}
-                      className={`border-b border-gray-100 ${
-                        team.rank <= 3 ? "bg-[#0f1118]" : ""
-                      }`}
-                    >
+                    <tr key={team.id} className={`border-b border-gray-100 ${team.rank <= 3 ? "bg-[#0f1118]" : ""}`}>
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-2">
                           {getMedalEmoji(team.rank) ? (
@@ -661,22 +722,21 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
                         </div>
                       </td>
                       <td className="py-3 px-4">
-                        <span className={`font-medium ${team.rank <= 3 ? "text-[#f5f7fb]" : "text-gray-900"}`}>{team.name}</span>
+                        <span className={`font-medium ${team.rank <= 3 ? "text-[#f5f7fb]" : "text-gray-900"}`}>
+                          {team.name}
+                        </span>
                       </td>
                       <td className="py-3 px-4">
                         <div className="text-sm text-gray-600">
                           {team.members.map((m, idx) => (
                             <span key={idx}>
-                              {m.user.lastName} {m.user.firstName.charAt(0)}.
-                              {idx < team.members.length - 1 && ", "}
+                              {m.user.lastName} {m.user.firstName.charAt(0)}.{idx < team.members.length - 1 && ", "}
                             </span>
                           ))}
                         </div>
                       </td>
                       <td className="py-3 px-4 text-right">
-                        <span className="font-bold text-lg text-red-600">
-                          {team.totalScore.toFixed(1)}
-                        </span>
+                        <span className="font-bold text-lg text-red-600">{team.totalScore.toFixed(1)}</span>
                       </td>
                     </tr>
                   ))}
@@ -690,18 +750,20 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
       {["RESULTS_PUBLISHED", "ARCHIVED"].includes(event.status) && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">
-              {locale === "ru" ? "Отзывы участников" : "Participant feedback"}
-            </CardTitle>
+            <CardTitle className="text-lg">{locale === "ru" ? "Отзывы участников" : "Participant feedback"}</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="rounded-xl bg-gray-50 p-4">
-                <p className="text-xs uppercase tracking-wide text-gray-400">{locale === "ru" ? "Ответов" : "Responses"}</p>
+                <p className="text-xs uppercase tracking-wide text-gray-400">
+                  {locale === "ru" ? "Ответов" : "Responses"}
+                </p>
                 <p className="mt-1 text-2xl font-bold text-gray-900">{feedbacks.length}</p>
               </div>
               <div className="rounded-xl bg-gray-50 p-4">
-                <p className="text-xs uppercase tracking-wide text-gray-400">{locale === "ru" ? "Средняя оценка" : "Average rating"}</p>
+                <p className="text-xs uppercase tracking-wide text-gray-400">
+                  {locale === "ru" ? "Средняя оценка" : "Average rating"}
+                </p>
                 <p className="mt-1 text-2xl font-bold text-gray-900">
                   {averageRating === null ? "—" : averageRating.toFixed(1)}
                 </p>
@@ -727,7 +789,9 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
                       </span>
                     </div>
                     {[item.pros, item.cons, item.suggestions].filter(Boolean).map((text, index) => (
-                      <p key={index} className="mt-3 whitespace-pre-wrap text-sm text-gray-700">{text}</p>
+                      <p key={index} className="mt-3 whitespace-pre-wrap text-sm text-gray-700">
+                        {text}
+                      </p>
                     ))}
                   </div>
                 ))}

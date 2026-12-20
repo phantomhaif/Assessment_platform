@@ -35,10 +35,7 @@ async function authorize(eventId: string) {
   return { session }
 }
 
-export async function POST(
-  req: NextRequest,
-  { params }: { params: Promise<{ eventId: string }> }
-) {
+export async function POST(req: NextRequest, { params }: { params: Promise<{ eventId: string }> }) {
   try {
     const { eventId } = await params
     const authResult = await authorize(eventId)
@@ -83,11 +80,9 @@ export async function POST(
     const uploadDir = getUploadsPath("passport-backgrounds", eventId)
     await mkdir(uploadDir, { recursive: true })
 
-    const extension = path.extname(file.name).toLowerCase() || (
-      file.type === "image/png" ? ".png" :
-      file.type === "image/webp" ? ".webp" :
-      ".jpg"
-    )
+    const extension =
+      path.extname(file.name).toLowerCase() ||
+      (file.type === "image/png" ? ".png" : file.type === "image/webp" ? ".webp" : ".jpg")
     const filename = `${locale}-${Date.now()}${extension}`
     const filePath = path.join(uploadDir, filename)
 
@@ -108,7 +103,12 @@ export async function POST(
 
     if (previousUrl && previousUrl !== otherUrl && previousUrl !== fileUrl) {
       const previousPath = getUploadsFilePathFromApiUrl(previousUrl)
-      if (previousPath) {
+      if (
+        previousPath &&
+        !(await prisma.event.count({
+          where: { OR: [{ passportBackgroundRu: previousUrl }, { passportBackgroundEn: previousUrl }] },
+        }))
+      ) {
         await rm(previousPath, { force: true }).catch(() => undefined)
       }
     }
@@ -124,10 +124,7 @@ export async function POST(
   }
 }
 
-export async function DELETE(
-  req: NextRequest,
-  { params }: { params: Promise<{ eventId: string }> }
-) {
+export async function DELETE(req: NextRequest, { params }: { params: Promise<{ eventId: string }> }) {
   try {
     const { eventId } = await params
     const authResult = await authorize(eventId)
@@ -166,7 +163,12 @@ export async function DELETE(
 
     if (previousUrl && previousUrl !== otherUrl) {
       const previousPath = getUploadsFilePathFromApiUrl(previousUrl)
-      if (previousPath) {
+      if (
+        previousPath &&
+        !(await prisma.event.count({
+          where: { OR: [{ passportBackgroundRu: previousUrl }, { passportBackgroundEn: previousUrl }] },
+        }))
+      ) {
         await rm(previousPath, { force: true }).catch(() => undefined)
       }
     }
