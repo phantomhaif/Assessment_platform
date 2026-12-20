@@ -40,6 +40,7 @@ export default function NewEventPage() {
   })
 
   type Preset = typeof formData & { id: string }
+  const [allEvents, setAllEvents] = useState<Preset[]>([])
   const [presets, setPresets] = useState<Preset[]>([])
   const [copyFrom, setCopyFrom] = useState("")
   const [copyAssessmentSchema, setCopyAssessmentSchema] = useState(true)
@@ -54,6 +55,7 @@ export default function NewEventPage() {
     fetch("/api/events")
       .then((r) => r.json())
       .then((rows: Preset[]) => {
+        setAllEvents(rows)
         setPresets(
           rows.filter(
             (item, index) =>
@@ -220,15 +222,11 @@ export default function NewEventPage() {
                 onChange={(e) => setCopyFrom(e.target.value)}
               >
                 <option value="">{locale === "ru" ? "Не копировать" : "Do not copy"}</option>
-                {presets.length > 0 && (
-                  <optgroup label={locale === "ru" ? "Мероприятия" : "Events"}>
-                    {presets.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name} · {item.competency}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
+                {allEvents.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name} · {item.competency}
+                  </option>
+                ))}
               </select>
             </div>
             {copyFrom && (
