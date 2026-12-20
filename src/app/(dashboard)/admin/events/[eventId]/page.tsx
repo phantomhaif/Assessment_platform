@@ -16,6 +16,7 @@ import {
   Mail,
   FolderOpen,
   FileText,
+  Copy,
 } from "lucide-react"
 import { format } from "date-fns"
 import { ru, enUS } from "date-fns/locale"
@@ -364,9 +365,9 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
           <CardContent>
             <p className="text-2xl font-bold text-red-600 mb-4">{statusLabels[event.status] || event.status}</p>
             <div className="space-y-2">
-              <a className="block text-center underline" href={`/${locale}/admin/events/new?copyFrom=${eventId}`}>
-                {locale === "ru" ? "Копировать мероприятие" : "Copy event"}
-              </a>
+              <Link href={`/admin/events/new?copyFrom=${eventId}`} className="inline-flex items-center justify-center gap-2 rounded-lg border-2 border-red-500 bg-red-50 px-4 py-3 font-semibold text-red-800 shadow-sm transition hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600">
+                <Copy className="h-5 w-5" />{locale === "ru" ? "Копировать мероприятие" : "Copy event"}
+              </Link>
               <p className="text-sm">
                 {event.timeZone} ·{" "}
                 {event.autoRegistration

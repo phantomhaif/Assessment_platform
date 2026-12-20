@@ -45,11 +45,18 @@ export async function syncRegistration(id?: string) {
     })
 }
 
-export async function cloneConfiguration(tx: Tx, sourceId: string, eventId: string) {
+export type CopyOptions = {
+  copyAssessmentSchema: boolean
+  copyPassportBackgrounds: boolean
+  protocolIds: string[]
+  documentIds: string[]
+}
+
+export async function cloneConfiguration(tx: Tx, sourceId: string, eventId: string, options: CopyOptions) {
   const source = await tx.event.findUniqueOrThrow({
     where: { id: sourceId },
     include: {
-      protocols: true,
+      protocols: { where: { id: { in: options.protocolIds } } },
       assessmentSchema: {
         include: {
           skillGroups: true,
@@ -62,23 +69,26 @@ export async function cloneConfiguration(tx: Tx, sourceId: string, eventId: stri
       },
     },
   })
+  const documentIds = new Set(options.documentIds)
+  const documents = options.documentIds.length
+    ? await tx.eventDocument.findMany({ where: { id: { in: options.documentIds }, eventId: sourceId } })
+    : []
+  if (documents.length !== documentIds.size) throw new Error("Some selected documents do not belong to source event")
   await tx.event.update({
     where: { id: eventId },
     data: {
-      passportBackgroundRu: source.passportBackgroundRu,
-      passportBackgroundEn: source.passportBackgroundEn,
-      protocols: {
-        create: source.protocols.map(({ title, titleEn, content, contentEn }) => ({
+      ...(options.copyPassportBackgrounds ? { passportBackgroundRu: source.passportBackgroundRu, passportBackgroundEn: source.passportBackgroundEn } : {}),
+      protocols: options.protocolIds.length ? { create: source.protocols.map(({ title, titleEn, content, contentEn }) => ({
           title,
           titleEn,
           content,
           contentEn,
-        })),
-      },
+        })) } : undefined,
+      documents: documents.length ? { create: documents.map(({ name, type, language, access, fileUrl, version, order }) => ({ name, type, language, access, fileUrl, version, order })) } : undefined,
     },
   })
   const schema = source.assessmentSchema
-  if (!schema) return
+  if (!schema || !options.copyAssessmentSchema) return
   const copy = await tx.assessmentSchema.create({
     data: {
       eventId,

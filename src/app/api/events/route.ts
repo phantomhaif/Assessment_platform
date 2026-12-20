@@ -36,6 +36,7 @@ const createEventSchema = z.object({
     .default("UTC"),
   autoRegistration: z.boolean().default(false),
   copyFrom: z.string().optional(),
+  copyOptions: z.object({ copyAssessmentSchema: z.boolean(), copyPassportBackgrounds: z.boolean(), protocolIds: z.array(z.string()), documentIds: z.array(z.string()) }).optional(),
   organizerIds: z.array(z.string()).optional(),
 })
 
@@ -182,7 +183,11 @@ export async function POST(req: NextRequest) {
           },
         })
 
-        if (copyFrom) await cloneConfiguration(tx, copyFrom, created.id)
+        if (copyFrom) {
+          const options = validatedData.copyOptions ?? { copyAssessmentSchema: true, copyPassportBackgrounds: true,
+            protocolIds: (await tx.protocol.findMany({ where: { eventId: copyFrom }, select: { id: true } })).map((row) => row.id), documentIds: [] }
+          await cloneConfiguration(tx, copyFrom, created.id, options)
+        }
         await audit(tx, created.id, actor, "create", { copyFrom, status: created.status })
         return created
       },
